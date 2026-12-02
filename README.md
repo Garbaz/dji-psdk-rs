@@ -31,8 +31,8 @@ versions this crate has bindings for:
 | 3.13.1 | Mavic 3TA |
 | 3.9.2 | Matrice 300 RTK, Matrice 30 series, Matrice 3D/3TD, Mavic 3 Enterprise series |
 
-APIs that only exist in newer versions are behind `cfg(psdk_3_13)`, `cfg(psdk_3_14)` and
-`cfg(psdk_3_18)` ("at least this version").
+The API you get matches the selected PSDK version: functions DJI added in newer versions
+are only available when building against those versions.
 
 ## Getting the SDK
 
@@ -83,16 +83,6 @@ CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
     cargo build --target aarch64-unknown-linux-gnu
 ```
 
-## Development
-
-```sh
-git clone --recurse-submodules https://github.com/Garbaz/dji-psdk-rs.git
-cargo test   # builds against the PSDK submodule (see .cargo/config.toml)
-```
-
-The committed bindings in `dji-psdk-sys/bindings/` are regenerated for every version in
-`dji-psdk-sys/sdk-versions.txt` with `dji-psdk-sys/generate-bindings.sh`.
-
 ## License
 
 The code in this repository is licensed under either of
@@ -101,3 +91,8 @@ The code in this repository is licensed under either of
 - MIT license ([LICENSE-MIT](LICENSE-MIT))
 
 at your option. The DJI Payload SDK itself is DJI's and is subject to DJI's terms.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion
+in the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above,
+without any additional terms or conditions. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to
+build and test.

@@ -20,7 +20,7 @@ The crate does not include DJI's SDK. It needs one of:
 - The `download` feature: downloads `libpayloadsdk.a` for `PSDK_VERSION` (default: newest)
   from DJI's GitHub repository and verifies its SHA-256.
 
-Supported versions: 3.18.0, 3.14.1, 3.13.1, 3.9.2 (see `sdk-versions.txt`). The selected
+Supported versions: 3.18.0, 3.14.1, 3.13.1, 3.9.2. The selected
 version is available as `PSDK_VERSION` in Rust and as `DEP_PAYLOADSDK_VERSION` to dependent
 build scripts.
 

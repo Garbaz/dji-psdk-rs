@@ -61,6 +61,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
+  # Build-time binding generation still works (any libclang version).
+  bindgen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-dev
+      - run: cargo test --workspace --features dji-psdk/bindgen
+
   # Build for ARM with the cross gcc and run the tests under qemu user-mode emulation.
   cross-test:
     name: test (${{ matrix.target }}, qemu)
