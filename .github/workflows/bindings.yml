@@ -1,0 +1,27 @@
+name: Bindings
+
+# Regenerates all committed bindings and fails if they differ from the repository,
+# i.e. if bindings/ or sdk-checksums.txt are stale relative to build.rs, wrapper.h
+# or sdk-versions.txt.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "dji-psdk-sys/**"
+      - "!dji-psdk-sys/src/**"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu, armv7-unknown-linux-gnueabihf
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-dev
+      - run: dji-psdk-sys/generate-bindings.sh
+      - run: git diff --stat --exit-code -- dji-psdk-sys/bindings dji-psdk-sys/sdk-checksums.txt

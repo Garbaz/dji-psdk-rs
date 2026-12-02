@@ -1,0 +1,12 @@
+# PSDK versions with committed bindings, and the upstream git tag of each.
+# These are the versions DJI recommends per aircraft:
+# https://developer.dji.com/doc/payload-sdk-tutorial/en/ ("PSDK Version Support Information").
+#
+# After editing, run ./generate-bindings.sh (regenerates bindings/ and sdk-checksums.txt).
+# The first entry is the default for the `download` feature and for docs.rs.
+#
+# version   git tag
+3.18.0      3.18.0
+3.14.1      3.14.1-fc100-fc30
+3.13.1      3.13.1
+3.9.2       3.9.2

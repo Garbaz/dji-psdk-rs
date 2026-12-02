@@ -1,0 +1,23 @@
+[package]
+name = "dji-psdk"
+description = "Rust wrapper for the DJI Payload SDK (PSDK)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["dji", "psdk", "drone", "payload", "uav"]
+categories = ["api-bindings", "aerospace::drones", "aerospace::unmanned-aerial-vehicles"]
+readme = "../README.md"
+
+[features]
+# Download libpayloadsdk.a at build time instead of using PSDK_ROOT (see README).
+download = ["dji-psdk-sys/download"]
+# Regenerate the raw bindings with bindgen at build time (needs libclang).
+bindgen = ["dji-psdk-sys/bindgen"]
+
+[dependencies]
+dji-psdk-sys.workspace = true
+
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu"]

@@ -1,0 +1,4 @@
+# Development only (not part of the published crates): build against the
+# PSDK git submodule. Does not override PSDK_ROOT if it is already set.
+[env]
+PSDK_ROOT = { value = "dji-psdk-sys/Payload-SDK", relative = true }

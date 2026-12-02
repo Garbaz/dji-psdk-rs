@@ -1,0 +1,4 @@
+[submodule "dji-psdk-sys/Payload-SDK"]
+	path = dji-psdk-sys/Payload-SDK
+	url = https://github.com/dji-sdk/Payload-SDK.git
+	shallow = true

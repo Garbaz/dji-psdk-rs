@@ -1,0 +1,47 @@
+[package]
+name = "dji-psdk-sys"
+description = "Raw FFI bindings to the DJI Payload SDK (PSDK), generated with bindgen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["dji", "psdk", "drone", "payload", "ffi"]
+categories = ["external-ffi-bindings", "aerospace::drones", "aerospace::unmanned-aerial-vehicles"]
+readme = "README.md"
+# Only one crate in the graph may link libpayloadsdk; also exposes DEP_PAYLOADSDK_* to dependents.
+links = "payloadsdk"
+build = "build.rs"
+# Publish only our own files: no DJI SDK files (the Payload-SDK submodule is for development).
+include = [
+    "/src",
+    "/bindings",
+    "/libc-stubs",
+    "/build.rs",
+    "/wrapper.h",
+    "/sdk-versions.txt",
+    "/sdk-checksums.txt",
+    "/README.md",
+    "/LICENSE-*",
+]
+
+[lib]
+# The SDK's Doxygen comments are copied verbatim; rustdoc would try to compile
+# their indented blocks as Rust.
+doctest = false
+
+[features]
+# Regenerate the bindings at build time instead of using the committed ones.
+# Needs libclang and PSDK_ROOT (headers).
+bindgen = ["dep:bindgen"]
+# Download libpayloadsdk.a from DJI's GitHub repository at build time when
+# PSDK_ROOT is not set. Version: PSDK_VERSION (default: newest supported).
+download = ["dep:ureq", "dep:sha2"]
+
+[build-dependencies]
+bindgen = { version = "0.73", optional = true }
+ureq = { version = "3", optional = true }
+sha2 = { version = "0.11", optional = true }
+
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu"]
