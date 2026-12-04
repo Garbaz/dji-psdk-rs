@@ -1,4 +1,5 @@
-//! Turns the PSDK version reported by `dji-psdk-sys` (DEP_PAYLOADSDK_VERSION)
+//! Compiles the built-in OSAL (csrc/platform.c, see src/platform/mod.rs) and
+//! turns the PSDK version reported by `dji-psdk-sys` (DEP_PAYLOADSDK_VERSION)
 //! into cfgs for version-gated APIs, like the `openssl` crate does with
 //! `DEP_OPENSSL_VERSION_NUMBER`. `cfg(psdk_3_13)` means "PSDK >= 3.13.1", etc.
 
@@ -10,6 +11,12 @@ const GATES: &[(&str, (u32, u32, u32))] = &[
 ];
 
 fn main() {
+    println!("cargo:rerun-if-changed=csrc/platform.c");
+    cc::Build::new()
+        .file("csrc/platform.c")
+        .warnings(true)
+        .compile("dji_psdk_platform");
+
     let version = std::env::var("DEP_PAYLOADSDK_VERSION")
         .expect("DEP_PAYLOADSDK_VERSION not set by dji-psdk-sys");
     let parsed: Vec<u32> = version.split('.').map(|p| p.parse().unwrap()).collect();

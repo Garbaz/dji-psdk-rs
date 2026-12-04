@@ -1,0 +1,418 @@
+//! The built-in file system handler, on `std::fs`.
+//!
+//! PSDK documents these functions only by their names and signatures, so
+//! they do what the names say, using the usual POSIX semantics.
+
+use core::ffi::{CStr, c_char};
+use std::ffi::OsStr;
+use std::fs::{self, File, OpenOptions, ReadDir};
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::SystemTime;
+
+use super::{Code, code, ffi_guard, io_code};
+use crate::sys::{self, T_DjiDirHandle, T_DjiFileHandle, T_DjiFileInfo, T_DjiTime};
+use crate::{Result, check};
+
+pub(super) fn install() -> Result<()> {
+    let handler = sys::T_DjiFileSystemHandler {
+        FileOpen: Some(file_open),
+        FileClose: Some(file_close),
+        FileWrite: Some(file_write),
+        FileRead: Some(file_read),
+        FileSeek: Some(file_seek),
+        FileSync: Some(file_sync),
+        DirOpen: Some(dir_open),
+        DirClose: Some(dir_close),
+        DirRead: Some(dir_read),
+        Mkdir: Some(mkdir),
+        Unlink: Some(unlink),
+        Rename: Some(rename),
+        Stat: Some(stat),
+    };
+    // SAFETY: PSDK copies the table; the functions stay valid forever.
+    check(unsafe { sys::DjiPlatform_RegFileSystemHandler(&handler) })
+}
+
+/// # Safety
+/// `p` is null or a valid NUL-terminated string that outlives the call.
+unsafe fn path<'a>(p: *const c_char) -> Result<&'a Path, Code> {
+    if p.is_null() {
+        return Err(code::INVALID_PARAMETER);
+    }
+    // SAFETY: by the caller.
+    let bytes = unsafe { CStr::from_ptr(p) }.to_bytes();
+    Ok(Path::new(OsStr::from_bytes(bytes)))
+}
+
+/// # Safety
+/// `p` is null or a pointer to `T` that is valid for the call.
+unsafe fn out<'a, T>(p: *mut T) -> Result<&'a mut T, Code> {
+    // SAFETY: by the caller.
+    unsafe { p.as_mut() }.ok_or(code::INVALID_PARAMETER)
+}
+
+/// # Safety
+/// `h` is null or a handle created by `file_open` and not yet closed.
+unsafe fn file<'a>(h: T_DjiFileHandle) -> Result<&'a File, Code> {
+    // SAFETY: by the caller.
+    unsafe { h.cast::<File>().as_ref() }.ok_or(code::INVALID_PARAMETER)
+}
+
+/// Options for a C `fopen` mode string ("r", "w+", "ab", ...).
+fn open_options(mode: &[u8]) -> Option<OpenOptions> {
+    let plus = mode.contains(&b'+');
+    let mut o = OpenOptions::new();
+    match mode.first()? {
+        b'r' => o.read(true).write(plus),
+        b'w' => o.write(true).create(true).truncate(true).read(plus),
+        b'a' => o.append(true).create(true).read(plus),
+        _ => return None,
+    };
+    if mode.contains(&b'x') {
+        o.create_new(true);
+    }
+    Some(o)
+}
+
+unsafe extern "C" fn file_open(
+    name: *const c_char,
+    mode: *const c_char,
+    handle: *mut T_DjiFileHandle,
+) -> Code {
+    ffi_guard("FileOpen", || {
+        // SAFETY: PSDK passes valid strings and an out pointer.
+        let (name, handle) = unsafe { (path(name)?, out(handle)?) };
+        let mode = unsafe { path(mode)? }.as_os_str().as_bytes();
+        let options = open_options(mode).ok_or(code::INVALID_PARAMETER)?;
+        let file = options
+            .open(name)
+            .map_err(|e| io_code(&format!("opening {}", name.display()), &e))?;
+        *handle = Box::into_raw(Box::new(file)).cast();
+        Ok(())
+    })
+}
+
+unsafe extern "C" fn file_close(handle: T_DjiFileHandle) -> Code {
+    ffi_guard("FileClose", || {
+        if handle.is_null() {
+            return Err(code::INVALID_PARAMETER);
+        }
+        // SAFETY: created by `file_open`; PSDK closes each handle once.
+        drop(unsafe { Box::from_raw(handle.cast::<File>()) });
+        Ok(())
+    })
+}
+
+/// Writes all of `buf`, like `fwrite`.
+unsafe extern "C" fn file_write(
+    handle: T_DjiFileHandle,
+    buf: *const u8,
+    len: u32,
+    real_len: *mut u32,
+) -> Code {
+    ffi_guard("FileWrite", || {
+        // SAFETY: PSDK passes an open handle, `len` readable bytes and an out pointer.
+        let (mut file, real_len) = unsafe { (file(handle)?, out(real_len)?) };
+        if buf.is_null() {
+            return Err(code::INVALID_PARAMETER);
+        }
+        let buf = unsafe { core::slice::from_raw_parts(buf, len as usize) };
+        file.write_all(buf).map_err(|e| io_code("FileWrite", &e))?;
+        *real_len = len;
+        Ok(())
+    })
+}
+
+/// Reads until `len` bytes or end of file, like `fread`.
+unsafe extern "C" fn file_read(
+    handle: T_DjiFileHandle,
+    buf: *mut u8,
+    len: u32,
+    real_len: *mut u32,
+) -> Code {
+    ffi_guard("FileRead", || {
+        // SAFETY: PSDK passes an open handle, `len` writable bytes and an out pointer.
+        let (mut file, real_len) = unsafe { (file(handle)?, out(real_len)?) };
+        if buf.is_null() {
+            return Err(code::INVALID_PARAMETER);
+        }
+        let buf = unsafe { core::slice::from_raw_parts_mut(buf, len as usize) };
+        let mut n = 0;
+        while n < buf.len() {
+            match file.read(&mut buf[n..]) {
+                Ok(0) => break,
+                Ok(k) => n += k,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(io_code("FileRead", &e)),
+            }
+        }
+        *real_len = n as u32;
+        Ok(())
+    })
+}
+
+unsafe extern "C" fn file_seek(handle: T_DjiFileHandle, offset: u32) -> Code {
+    ffi_guard("FileSeek", || {
+        // SAFETY: PSDK passes an open handle.
+        let mut file = unsafe { file(handle)? };
+        file.seek(SeekFrom::Start(offset.into()))
+            .map_err(|e| io_code("FileSeek", &e))?;
+        Ok(())
+    })
+}
+
+/// Flushes the file's data to the storage device (`fdatasync`). PSDK writes
+/// e.g. firmware upgrade files that must survive the reboot that follows.
+unsafe extern "C" fn file_sync(handle: T_DjiFileHandle) -> Code {
+    ffi_guard("FileSync", || {
+        // SAFETY: PSDK passes an open handle.
+        let file = unsafe { file(handle)? };
+        file.sync_data().map_err(|e| io_code("FileSync", &e))
+    })
+}
+
+unsafe extern "C" fn dir_open(dir: *const c_char, handle: *mut T_DjiDirHandle) -> Code {
+    ffi_guard("DirOpen", || {
+        // SAFETY: PSDK passes a valid string and out pointer.
+        let (dir, handle) = unsafe { (path(dir)?, out(handle)?) };
+        let entries = fs::read_dir(dir)
+            .map_err(|e| io_code(&format!("opening directory {}", dir.display()), &e))?;
+        *handle = Box::into_raw(Box::new(Mutex::new(entries))).cast();
+        Ok(())
+    })
+}
+
+unsafe extern "C" fn dir_close(handle: T_DjiDirHandle) -> Code {
+    ffi_guard("DirClose", || {
+        if handle.is_null() {
+            return Err(code::INVALID_PARAMETER);
+        }
+        // SAFETY: created by `dir_open`; PSDK closes each handle once.
+        drop(unsafe { Box::from_raw(handle.cast::<Mutex<ReadDir>>()) });
+        Ok(())
+    })
+}
+
+/// Fills `path` (the entry's name) and `isDir`. The interface has no other
+/// way to signal the end of the directory than an error (`NOT_FOUND`).
+/// `.` and `..` are not listed.
+unsafe extern "C" fn dir_read(handle: T_DjiDirHandle, info: *mut T_DjiFileInfo) -> Code {
+    ffi_guard("DirRead", || {
+        // SAFETY: created by `dir_open`; PSDK passes a valid out pointer.
+        let entries =
+            unsafe { handle.cast::<Mutex<ReadDir>>().as_ref() }.ok_or(code::INVALID_PARAMETER)?;
+        let info = unsafe { out(info)? };
+        let mut entries = entries.lock().unwrap_or_else(|e| e.into_inner());
+        let entry = match entries.next() {
+            None => return Err(code::NOT_FOUND),
+            Some(entry) => entry.map_err(|e| io_code("DirRead", &e))?,
+        };
+        info.isDir = entry.file_type().is_ok_and(|t| t.is_dir());
+        copy_c_string(&mut info.path, entry.file_name().as_bytes());
+        Ok(())
+    })
+}
+
+/// Copies `src` into `dst` as a NUL-terminated string, truncating if needed.
+fn copy_c_string(dst: &mut [c_char], src: &[u8]) {
+    let n = src.len().min(dst.len() - 1);
+    for (d, s) in dst.iter_mut().zip(&src[..n]) {
+        *d = *s as c_char;
+    }
+    dst[n] = 0;
+}
+
+/// Creates a directory with the default permissions (subject to the umask).
+unsafe extern "C" fn mkdir(dir: *const c_char) -> Code {
+    ffi_guard("Mkdir", || {
+        // SAFETY: PSDK passes a valid string.
+        let dir = unsafe { path(dir)? };
+        fs::create_dir(dir)
+            .map_err(|e| io_code(&format!("creating directory {}", dir.display()), &e))
+    })
+}
+
+/// Removes a file, or an empty directory if the path ends in `/`.
+unsafe extern "C" fn unlink(target: *const c_char) -> Code {
+    ffi_guard("Unlink", || {
+        // SAFETY: PSDK passes a valid string.
+        let target = unsafe { path(target)? };
+        if target.as_os_str().as_bytes().ends_with(b"/") {
+            fs::remove_dir(target)
+        } else {
+            fs::remove_file(target)
+        }
+        .map_err(|e| io_code(&format!("removing {}", target.display()), &e))
+    })
+}
+
+unsafe extern "C" fn rename(from: *const c_char, to: *const c_char) -> Code {
+    ffi_guard("Rename", || {
+        // SAFETY: PSDK passes valid strings.
+        let (from, to) = unsafe { (path(from)?, path(to)?) };
+        fs::rename(from, to).map_err(|e| {
+            io_code(
+                &format!("renaming {} to {}", from.display(), to.display()),
+                &e,
+            )
+        })
+    })
+}
+
+/// Fills `size`, `isDir` and both times (from the modification time; Linux
+/// has no reliable creation time).
+///
+/// Times are local time with years counted from 1980, as in FAT file
+/// systems. `T_DjiTime` is undocumented; DJI's Linux sample encoding years
+/// this way is the only evidence of what PSDK expects.
+unsafe extern "C" fn stat(target: *const c_char, info: *mut T_DjiFileInfo) -> Code {
+    ffi_guard("Stat", || {
+        // SAFETY: PSDK passes a valid string and out pointer.
+        let (target, info) = unsafe { (path(target)?, out(info)?) };
+        let meta =
+            fs::metadata(target).map_err(|e| io_code(&format!("stat {}", target.display()), &e))?;
+        info.size = meta.len().try_into().unwrap_or(u32::MAX);
+        info.isDir = meta.is_dir();
+        let time = meta
+            .modified()
+            .map(local_time)
+            .unwrap_or(None)
+            .unwrap_or_default();
+        info.createTime = time;
+        info.modifyTime = time;
+        Ok(())
+    })
+}
+
+fn local_time(t: SystemTime) -> Option<T_DjiTime> {
+    let secs: libc::time_t = match t.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(d) => d.as_secs().try_into().ok()?,
+        Err(_) => return None,
+    };
+    // SAFETY: `tm` is plain data; localtime_r only writes to it.
+    let mut tm: libc::tm = unsafe { core::mem::zeroed() };
+    if unsafe { libc::localtime_r(&secs, &mut tm) }.is_null() {
+        return None;
+    }
+    Some(T_DjiTime {
+        year: (tm.tm_year + 1900 - 1980).clamp(0, u16::MAX.into()) as u16,
+        month: (tm.tm_mon + 1) as u8,
+        day: tm.tm_mday as u8,
+        hour: tm.tm_hour as u8,
+        minute: tm.tm_min as u8,
+        second: tm.tm_sec as u8,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use core::ptr;
+    use std::ffi::CString;
+
+    use super::*;
+
+    fn c(p: &Path) -> CString {
+        CString::new(p.as_os_str().as_bytes()).unwrap()
+    }
+
+    fn file_info() -> T_DjiFileInfo {
+        // SAFETY: plain data.
+        unsafe { core::mem::zeroed() }
+    }
+
+    #[test]
+    fn mode_strings() {
+        assert!(open_options(b"r").is_some());
+        assert!(open_options(b"wb+").is_some());
+        assert!(open_options(b"a").is_some());
+        assert!(open_options(b"").is_none());
+        assert!(open_options(b"q").is_none());
+    }
+
+    #[test]
+    fn file_round_trip_and_directory_ops() {
+        let dir = std::env::temp_dir().join(format!("dji-psdk-fs-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let sub = dir.join("sub");
+        let file_a = sub.join("a.bin");
+        let file_b = sub.join("b.bin");
+        unsafe {
+            assert_eq!(mkdir(c(&dir).as_ptr()), code::SUCCESS);
+            assert_eq!(mkdir(c(&sub).as_ptr()), code::SUCCESS);
+
+            let mut h = ptr::null_mut();
+            let mut n = 0;
+            assert_eq!(
+                file_open(c(&file_a).as_ptr(), c"wb".as_ptr(), &mut h),
+                code::SUCCESS
+            );
+            assert_eq!(
+                file_write(h, b"0123456789".as_ptr(), 10, &mut n),
+                code::SUCCESS
+            );
+            assert_eq!(n, 10);
+            assert_eq!(file_sync(h), code::SUCCESS);
+            assert_eq!(file_close(h), code::SUCCESS);
+
+            let mut buf = [0u8; 16];
+            assert_eq!(
+                file_open(c(&file_a).as_ptr(), c"rb".as_ptr(), &mut h),
+                code::SUCCESS
+            );
+            assert_eq!(file_seek(h, 4), code::SUCCESS);
+            assert_eq!(file_read(h, buf.as_mut_ptr(), 16, &mut n), code::SUCCESS);
+            assert_eq!(&buf[..n as usize], b"456789");
+            assert_eq!(file_close(h), code::SUCCESS);
+
+            let mut info = file_info();
+            assert_eq!(stat(c(&file_a).as_ptr(), &mut info), code::SUCCESS);
+            assert_eq!(info.size, 10);
+            assert!(!info.isDir);
+            assert!(info.modifyTime.year >= 2024 - 1980);
+
+            assert_eq!(
+                rename(c(&file_a).as_ptr(), c(&file_b).as_ptr()),
+                code::SUCCESS
+            );
+
+            let mut d = ptr::null_mut();
+            assert_eq!(dir_open(c(&sub).as_ptr(), &mut d), code::SUCCESS);
+            let mut info = file_info();
+            assert_eq!(dir_read(d, &mut info), code::SUCCESS);
+            assert_eq!(CStr::from_ptr(info.path.as_ptr()), c"b.bin");
+            assert!(!info.isDir);
+            assert_eq!(dir_read(d, &mut info), code::NOT_FOUND);
+            assert_eq!(dir_close(d), code::SUCCESS);
+
+            assert_eq!(unlink(c(&file_b).as_ptr()), code::SUCCESS);
+            let sub_slash = CString::new(format!("{}/", sub.display())).unwrap();
+            assert_eq!(unlink(sub_slash.as_ptr()), code::SUCCESS);
+            assert_eq!(stat(c(&sub).as_ptr(), &mut info), code::NOT_FOUND);
+            assert_eq!(unlink(c(&dir.join("missing")).as_ptr()), code::NOT_FOUND);
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn null_arguments_are_rejected() {
+        unsafe {
+            let mut h = ptr::null_mut();
+            assert_eq!(
+                file_open(ptr::null(), c"r".as_ptr(), &mut h),
+                code::INVALID_PARAMETER
+            );
+            assert_eq!(file_close(ptr::null_mut()), code::INVALID_PARAMETER);
+            assert_eq!(file_seek(ptr::null_mut(), 0), code::INVALID_PARAMETER);
+        }
+    }
+
+    #[test]
+    fn c_string_truncates() {
+        let mut dst = [1 as c_char; 4];
+        copy_c_string(&mut dst, b"abcdef");
+        assert_eq!(dst, [b'a' as c_char, b'b' as c_char, b'c' as c_char, 0]);
+    }
+}

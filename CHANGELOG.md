@@ -13,3 +13,7 @@ All notable changes to this project are documented here. The format is based on
   the `download` feature; bindings can be regenerated with the `bindgen` feature.
 - `dji-psdk`: `Error`/`Result` for PSDK return codes, `SDK_VERSION`, and `psdk_*` cfgs
   for version-gated APIs.
+- `dji-psdk`: `platform` module: registers the OS and hardware functions PSDK needs.
+  OSAL, file system and sockets are built in (the OSAL and sockets in C, so that PSDK can
+  cancel its threads soundly). UART, USB bulk, network and I2C are traits; `platform::linux`
+  has default implementations of UART and USB bulk (device mode) for Linux devices.

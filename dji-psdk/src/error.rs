@@ -27,6 +27,14 @@ pub fn check(code: sys::T_DjiReturnCode) -> Result<()> {
     }
 }
 
+/// The error for a well-known non-success code.
+pub(crate) fn from_code(code: sys::DjiErrorCode) -> Error {
+    // `DjiErrorCode` is `c_ulong` on 64-bit targets but `c_ulonglong` on armv7.
+    #[allow(clippy::useless_conversion)]
+    let code = u64::from(code);
+    Error(NonZeroU64::new(code).expect("success is not an error code"))
+}
+
 impl Error {
     /// The full 64-bit return code as returned by the SDK.
     pub fn code(self) -> u64 {

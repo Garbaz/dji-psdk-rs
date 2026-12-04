@@ -7,6 +7,7 @@
 pub use dji_psdk_sys as sys;
 
 mod error;
+pub mod platform;
 
 pub use error::{Error, Result, check};
 
