@@ -61,6 +61,24 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
+  # The Rust code that runs on PSDK's threads (callback slots, the FFI guard,
+  # telemetry decoding) under Miri, which detects undefined behaviour and
+  # data races, with several thread schedules. Code that calls into C cannot
+  # run under Miri and is covered by the other jobs.
+  miri:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo miri test -p dji-psdk --lib -- callback ffi telemetry::tests
+        env:
+          MIRIFLAGS: -Zmiri-many-seeds=0..8
+
   # Build-time binding generation still works (any libclang version).
   bindgen:
     runs-on: ubuntu-latest
