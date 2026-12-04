@@ -1,8 +1,34 @@
 //! Safe Rust API for the DJI Payload SDK, built on [`dji_psdk_sys`].
 //!
-//! This crate is the place for idiomatic wrappers (RAII handles, `Result`s,
-//! closures instead of C callbacks). Anything not wrapped yet is reachable via
-//! the re-exported raw bindings in [`sys`].
+//! ```no_run
+//! use dji_psdk::platform::{Platform, linux::LinuxUart};
+//! use dji_psdk::telemetry::{Frequency, topic};
+//! use dji_psdk::{AppInfo, Psdk};
+//!
+//! # fn main() -> dji_psdk::Result<()> {
+//! let platform = Platform::new(LinuxUart::new("/dev/ttyUSB0"));
+//! let app = AppInfo {
+//!     name: "my payload".into(),
+//!     id: "123456".into(),
+//!     key: "...".into(),
+//!     license: "...".into(),
+//!     developer_account: "me@example.com".into(),
+//!     baud_rate: 921_600,
+//! };
+//! let psdk = Psdk::builder(platform, app).init()?.start()?;
+//!
+//! let telemetry = psdk.telemetry()?;
+//! telemetry.subscribe::<topic::Velocity>(Frequency::Hz10)?;
+//! let (velocity, _) = telemetry.latest::<topic::Velocity>()?;
+//! # Ok(()) }
+//! ```
+//!
+//! - [`platform`]: the OS and hardware functions PSDK needs.
+//! - [`Psdk`]: initializing and starting PSDK, once per process.
+//! - [`telemetry`]: aircraft data subscription.
+//!
+//! Anything not wrapped yet is reachable through the raw bindings in [`sys`].
+//! Data structs are re-exported from there rather than duplicated.
 
 pub use dji_psdk_sys as sys;
 
@@ -10,8 +36,11 @@ mod callback;
 mod error;
 mod ffi;
 pub mod platform;
+mod session;
+pub mod telemetry;
 
-pub use error::{Error, Result, check};
+pub use error::{Error, Result, ReturnCode, check};
+pub use session::{AppInfo, FirmwareVersion, Psdk, PsdkBuilder, PsdkSetup};
 
 /// Version of the PSDK headers/library this crate was built against.
 pub const SDK_VERSION: Version = Version {

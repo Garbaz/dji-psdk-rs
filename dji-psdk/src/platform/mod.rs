@@ -13,12 +13,15 @@
 //!   and [`UsbBulk`] for standard Linux devices; implement the traits
 //!   yourself for anything else.
 //!
-//! ```no_run
+//! ```
 //! use dji_psdk::platform::{Platform, linux::LinuxUart};
 //!
-//! Platform::new(LinuxUart::new("/dev/ttyUSB0")).install()?;
-//! # Ok::<(), dji_psdk::Error>(())
+//! let platform = Platform::new(LinuxUart::new("/dev/ttyUSB0"));
 //! ```
+//!
+//! The platform is passed to [`Psdk::builder`](crate::Psdk::builder), which
+//! registers it with PSDK as the first step of
+//! [`init`](crate::PsdkBuilder::init).
 //!
 //! # Threads and cancellation
 //!
@@ -46,14 +49,12 @@ mod hal;
 pub mod linux;
 mod os;
 
-use core::sync::atomic::{AtomicBool, Ordering};
-
 pub use hal::{
     Channel, I2c, I2cBus, I2cConfig, Network, USB_BULK_CHANNELS, Uart, UartNum, UsbBulk,
     UsbBulkChannelInfo, UsbBulkDeviceInfo, UsbId,
 };
 
-use crate::{Result, error};
+use crate::Result;
 
 type Installer = Box<dyn FnOnce() -> Result<()> + Send>;
 
@@ -62,7 +63,7 @@ type Installer = Box<dyn FnOnce() -> Result<()> + Send>;
 /// The OSAL and file system are always registered. Of the hardware links,
 /// UART is required; USB bulk, network and I2C depend on your aircraft and
 /// connection (see DJI's [PSDK tutorial](https://developer.dji.com/doc/payload-sdk-tutorial/en/)).
-#[must_use = "a Platform does nothing until it is installed"]
+#[must_use = "a Platform does nothing until it is passed to Psdk::builder"]
 pub struct Platform {
     uart: Installer,
     usb_bulk: Option<Installer>,
@@ -105,18 +106,10 @@ impl Platform {
         self
     }
 
-    /// Registers everything with PSDK.
-    ///
-    /// PSDK keeps the registered functions for the lifetime of the process,
-    /// so this works once per process. Later calls return an error with code
-    /// `DJI_ERROR_SYSTEM_MODULE_CODE_BUSY`, also when the first call failed.
-    pub fn install(self) -> Result<()> {
-        static INSTALLED: AtomicBool = AtomicBool::new(false);
-        if INSTALLED.swap(true, Ordering::SeqCst) {
-            return Err(error::from_code(
-                crate::sys::DjiErrorCode_DJI_ERROR_SYSTEM_MODULE_CODE_BUSY,
-            ));
-        }
+    /// Registers everything with PSDK. PSDK keeps the functions for the
+    /// lifetime of the process, so this must run at most once per process;
+    /// the session's init flag ensures that.
+    pub(crate) fn install(self) -> Result<()> {
         // The OSAL comes first: the other modules may use it while registering.
         os::install_osal()?;
         fs::install()?;
@@ -158,5 +151,55 @@ pub(crate) fn io_code(what: &str, err: &std::io::Error) -> crate::ffi::Code {
         Unsupported => code::NONSUPPORT,
         OutOfMemory => code::MEMORY_ALLOC_FAILED,
         _ => code::SYSTEM_ERROR,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::*;
+    use crate::sys;
+
+    struct NoUart;
+    struct NoPort;
+
+    impl Channel for NoPort {
+        fn read(&self, _: &mut [u8]) -> io::Result<usize> {
+            Ok(0)
+        }
+        fn write(&self, buf: &[u8]) -> io::Result<usize> {
+            Ok(buf.len())
+        }
+    }
+
+    impl Uart for NoUart {
+        type Port = NoPort;
+        fn open(&self, _: UartNum, _: u32) -> io::Result<NoPort> {
+            Ok(NoPort)
+        }
+    }
+
+    /// The only test in this binary that registers with the real
+    /// libpayloadsdk (registration is process-wide).
+    #[test]
+    fn install_registers_handlers_with_psdk() {
+        assert!(unsafe { sys::DjiPlatform_GetOsalHandler() }.is_null());
+        assert!(unsafe { sys::DjiPlatform_GetFileSystemHandler() }.is_null());
+
+        Platform::new(NoUart).install().unwrap();
+
+        // PSDK now hands out our OSAL; use it the way PSDK would.
+        let osal = unsafe { &*sys::DjiPlatform_GetOsalHandler() };
+        let (mut t0, mut t1) = (0u64, 0u64);
+        unsafe {
+            assert_eq!(osal.GetTimeUs.unwrap()(&mut t0), 0);
+            assert_eq!(osal.TaskSleepMs.unwrap()(5), 0);
+            assert_eq!(osal.GetTimeUs.unwrap()(&mut t1), 0);
+        }
+        assert!(t1 - t0 >= 5_000);
+        assert!(!unsafe { sys::DjiPlatform_GetFileSystemHandler() }.is_null());
+        // No network was added, so no sockets either.
+        assert!(unsafe { sys::DjiPlatform_GetSocketHandler() }.is_null());
     }
 }
