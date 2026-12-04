@@ -9,6 +9,10 @@
 
 #![allow(non_upper_case_globals, non_camel_case_types, non_snake_case)]
 #![allow(clippy::all, rustdoc::all)]
+// bindgen emits `#[allow(unnecessary_transmutes)]` (a lint added in Rust 1.88)
+// regardless of the configured rust_target, so older toolchains such as our
+// MSRV would warn about it as an unknown lint.
+#![allow(unknown_lints)]
 
 include!(env!("DJI_PSDK_BINDINGS"));
 
