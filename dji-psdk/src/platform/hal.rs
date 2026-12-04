@@ -6,7 +6,8 @@ use std::io;
 use std::net::Ipv4Addr;
 use std::sync::OnceLock;
 
-use super::{Code, code, ffi_guard, io_code};
+use super::io_code;
+use crate::ffi::{Code, code, ffi_guard};
 use crate::sys;
 use crate::{Result, check};
 

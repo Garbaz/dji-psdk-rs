@@ -12,7 +12,8 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-use super::{Code, code, ffi_guard, io_code};
+use super::io_code;
+use crate::ffi::{Code, code, ffi_guard};
 use crate::sys::{self, T_DjiDirHandle, T_DjiFileHandle, T_DjiFileInfo, T_DjiTime};
 use crate::{Result, check};
 

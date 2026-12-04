@@ -3,16 +3,13 @@
 //! The declarations use the bindgen types, so assigning them to the handler
 //! struct fields checks them against PSDK's headers.
 
-use core::ffi::{c_char, c_int, c_uint, c_void};
+use core::ffi::{c_char, c_uint, c_void};
 
 use crate::sys::{self, T_DjiReturnCode as Code};
 use crate::{Result, check};
 
 unsafe extern "C" {
     static mut dji_psdk_rs_ip_buf_size: u32;
-
-    pub(super) fn dji_psdk_rs_cancel_disable() -> c_int;
-    pub(super) fn dji_psdk_rs_cancel_restore(old: c_int);
 
     fn dji_psdk_rs_task_create(
         name: *const c_char,
@@ -155,7 +152,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
-    use crate::platform::code;
+    use crate::ffi::code;
 
     unsafe extern "C" {
         static dji_psdk_rs_code_success: u64;

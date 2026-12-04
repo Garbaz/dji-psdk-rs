@@ -6,7 +6,9 @@
 
 pub use dji_psdk_sys as sys;
 
+mod callback;
 mod error;
+mod ffi;
 pub mod platform;
 
 pub use error::{Error, Result, check};
