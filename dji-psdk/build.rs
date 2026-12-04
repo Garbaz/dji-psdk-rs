@@ -17,6 +17,11 @@ fn main() {
         .warnings(true)
         .compile("dji_psdk_platform");
 
+    // For tests that check tables in this crate against the bindings.
+    let bindings = std::env::var("DEP_PAYLOADSDK_BINDINGS")
+        .expect("DEP_PAYLOADSDK_BINDINGS not set by dji-psdk-sys");
+    println!("cargo:rustc-env=DJI_PSDK_BINDINGS={bindings}");
+
     let version = std::env::var("DEP_PAYLOADSDK_VERSION")
         .expect("DEP_PAYLOADSDK_VERSION not set by dji-psdk-sys");
     let parsed: Vec<u32> = version.split('.').map(|p| p.parse().unwrap()).collect();

@@ -148,6 +148,8 @@ fn emit_version(version: &str) {
 
 fn emit_bindings(path: &Path) {
     println!("cargo:rustc-env=DJI_PSDK_BINDINGS={}", path.display());
+    // DEP_PAYLOADSDK_BINDINGS for dependents (dji-psdk checks its tables against it).
+    println!("cargo:bindings={}", path.display());
 }
 
 #[cfg_attr(feature = "bindgen", allow(dead_code))]
