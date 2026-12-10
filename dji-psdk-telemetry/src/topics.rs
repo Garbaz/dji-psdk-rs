@@ -153,51 +153,55 @@ topics! {
 #[cfg(test)]
 mod tests {
     //! Checks the table against the bindings of the PSDK version in use.
-    //! The bindings are parsed as text, which is enough for bindgen's
-    //! regular output. That the data types are plain data is checked by the
-    //! compiler: `Topic::Data` requires `FromBytes`.
+    //! That the data types are plain data is checked by the compiler:
+    //! `Topic::Data` requires `FromBytes`.
 
     use std::collections::BTreeMap;
 
-    const PREFIX: &str = "pub const E_DjiFcSubscriptionTopic_DJI_FC_SUBSCRIPTION_TOPIC_";
+    use syn::{Expr, ExprLit, Item, Lit, Meta};
 
-    fn bindings() -> String {
-        std::fs::read_to_string(env!("DJI_PSDK_BINDINGS")).expect("reading the bindings")
-    }
+    const PREFIX: &str = "E_DjiFcSubscriptionTopic_DJI_FC_SUBSCRIPTION_TOPIC_";
 
     /// Topic constant -> data type from the `@datastruct` doc tags.
-    fn topics_in_bindings(src: &str) -> BTreeMap<String, String> {
-        let lines: Vec<&str> = src.lines().collect();
+    fn topics_in_bindings() -> BTreeMap<String, String> {
+        let src = std::fs::read_to_string(env!("DJI_PSDK_BINDINGS")).expect("reading the bindings");
+        let file = syn::parse_file(&src).expect("parsing the bindings");
+        let topics = file.items.iter().filter_map(|item| match item {
+            Item::Const(c) if c.ident.to_string().starts_with(PREFIX) => Some(c),
+            _ => None,
+        });
         let mut map = BTreeMap::new();
-        for (i, line) in lines.iter().enumerate() {
-            let Some(rest) = line.strip_prefix(PREFIX) else {
-                continue;
-            };
-            let name = rest.split(':').next().unwrap().trim();
-            if name == "TOTAL_NUMBER" {
+        for topic in topics {
+            let name = topic.ident.to_string();
+            if name.ends_with("_TOTAL_NUMBER") {
                 continue;
             }
-            let doc = lines[i.saturating_sub(1)];
-            let data = doc
-                .split(r"@datastruct \\ref ")
-                .nth(1)
-                .map(|s| {
-                    s.split(|c: char| !c.is_alphanumeric() && c != '_')
-                        .next()
-                        .unwrap()
+            let doc: String = topic
+                .attrs
+                .iter()
+                .filter_map(|attr| match &attr.meta {
+                    Meta::NameValue(nv) if nv.path.is_ident("doc") => match &nv.value {
+                        Expr::Lit(ExprLit {
+                            lit: Lit::Str(s), ..
+                        }) => Some(s.value()),
+                        _ => None,
+                    },
+                    _ => None,
                 })
+                .collect();
+            let data = doc
+                .split(r"@datastruct \ref ")
+                .nth(1)
+                .and_then(|s| s.split(|c: char| !c.is_alphanumeric() && c != '_').next())
                 .unwrap_or_else(|| panic!("no @datastruct for topic {name}"));
-            map.insert(
-                format!("E_DjiFcSubscriptionTopic_DJI_FC_SUBSCRIPTION_TOPIC_{name}"),
-                data.to_owned(),
-            );
+            map.insert(name, data.to_owned());
         }
         map
     }
 
     #[test]
     fn table_matches_bindings() {
-        let expected = topics_in_bindings(&bindings());
+        let expected = topics_in_bindings();
         let actual: BTreeMap<String, String> = super::table()
             .into_iter()
             .map(|(id, data)| (id.to_owned(), data.to_owned()))

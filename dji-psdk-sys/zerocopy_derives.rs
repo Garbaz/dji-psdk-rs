@@ -4,22 +4,24 @@
 //!
 //! bindgen's derive callback only sees a type's name, not its fields, and
 //! does not run for its own helper types (`__BindgenBitfieldUnit`). So the
-//! finished output is parsed instead, and the derive is inserted as a line
-//! of its own above each eligible type: the rest of the file stays as
-//! bindgen wrote it.
+//! derives are added to bindgen's output, parsed with syn.
 //!
 //! A type is eligible if every field is plain data: a primitive integer or
 //! float, an array of plain data, or another eligible type, following type
-//! aliases (C enums are aliases of integers, as `type` or `use ... as`). Pointers, `bool`, function
-//! pointers and bindgen's other helper types are not.
+//! aliases (C enums are aliases of integers, as `type` or `use ... as`).
+//! Pointers, `bool`, function pointers and bindgen's other helper types are
+//! not. Mistakes cannot make the bindings unsound: zerocopy's derives check
+//! every field themselves, so a wrongly eligible type fails to compile.
+//!
+//! This is a stopgap: zerocopy's `#[zerocopy(on_error = "skip")]` does the
+//! same (it derives where possible) but is unstable as of zerocopy 0.8.66.
+//! Once it is stable, bindgen's `with_derive_custom_struct`/`_union` with a
+//! wildcard can add the derives instead, as the Linux kernel does with its
+//! `MaybeZeroable`.
 
 use std::collections::{HashMap, HashSet};
 
-use syn::{GenericArgument, Item, PathArguments, Type, UseTree};
-
-/// The line inserted above each eligible type.
-pub const DERIVE: &str =
-    "#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]";
+use syn::{Attribute, GenericArgument, Item, PathArguments, Type, UseTree, parse_quote};
 
 /// Primitive types (also as `::std::os::raw::*` / `::core::ffi::*` C
 /// types) for which every bit pattern is a valid value.
@@ -53,22 +55,38 @@ const PRIMITIVES: &[&str] = &[
     "c_double",
 ];
 
-struct Record {
-    /// Line (1-based) of the `struct`/`union` keyword.
-    line: usize,
+struct Record<'a> {
+    /// Type parameters; the derive bounds them, so they count as plain data.
     generics: HashSet<String>,
-    fields: Vec<Type>,
+    fields: Vec<&'a Type>,
 }
 
-/// Returns `src` with [`DERIVE`] inserted above every eligible type.
-pub fn add_zerocopy_derives(src: &str) -> String {
-    let file = syn::parse_file(src).expect("bindgen's output parses");
+/// Adds zerocopy's `FromBytes`, `Immutable` and `KnownLayout` derives to
+/// every eligible struct and union of `file`.
+pub fn add_zerocopy_derives(file: &mut syn::File) {
+    let eligible = eligible_types(file);
+    let derive: Attribute = parse_quote! {
+        #[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
+    };
+    for item in &mut file.items {
+        let (name, attrs) = match item {
+            Item::Struct(s) => (&s.ident, &mut s.attrs),
+            Item::Union(u) => (&u.ident, &mut u.attrs),
+            _ => continue,
+        };
+        if eligible.contains(&name.to_string()) {
+            attrs.push(derive.clone());
+        }
+    }
+}
+
+fn eligible_types(file: &syn::File) -> HashSet<String> {
     let mut aliases = HashMap::new();
     let mut records = HashMap::new();
-    for item in file.items {
-        let (name, line, generics, fields) = match item {
+    for item in &file.items {
+        let (name, generics, fields) = match item {
             Item::Type(t) => {
-                aliases.insert(t.ident.to_string(), *t.ty);
+                aliases.insert(t.ident.to_string(), (*t.ty).clone());
                 continue;
             }
             // bindgen writes some typedefs of enums as `pub use self::A as B;`.
@@ -76,35 +94,24 @@ pub fn add_zerocopy_derives(src: &str) -> String {
                 add_use_aliases(&u.tree, &mut aliases);
                 continue;
             }
-            Item::Struct(s) => (s.ident, s.struct_token.span, s.generics, s.fields),
-            Item::Union(u) => (
-                u.ident,
-                u.union_token.span,
-                u.generics,
-                syn::Fields::Named(u.fields),
-            ),
+            Item::Struct(s) => (&s.ident, &s.generics, s.fields.iter()),
+            Item::Union(u) => (&u.ident, &u.generics, u.fields.named.iter()),
             _ => continue,
         };
         let generics = generics
             .type_params()
             .map(|p| p.ident.to_string())
             .collect();
-        let record = Record {
-            line: line.start().line,
-            generics,
-            fields: fields.into_iter().map(|f| f.ty).collect(),
-        };
-        records.insert(name.to_string(), record);
+        let fields = fields.map(|f| &f.ty).collect();
+        records.insert(name.to_string(), Record { generics, fields });
     }
 
     // Start from all types and drop those with a non-plain field until
     // nothing changes (types can contain each other in any order).
-    let mut eligible: HashSet<&str> = records.keys().map(String::as_str).collect();
+    let mut eligible: HashSet<String> = records.keys().cloned().collect();
     loop {
-        let before = eligible.len();
-        let keep: HashSet<&str> = eligible
+        let keep: HashSet<String> = eligible
             .iter()
-            .copied()
             .filter(|name| {
                 let r = &records[*name];
                 let ctx = Ctx {
@@ -114,23 +121,13 @@ pub fn add_zerocopy_derives(src: &str) -> String {
                 };
                 r.fields.iter().all(|ty| ctx.plain(ty))
             })
+            .cloned()
             .collect();
+        if keep.len() == eligible.len() {
+            return eligible;
+        }
         eligible = keep;
-        if eligible.len() == before {
-            break;
-        }
     }
-
-    let lines: HashSet<usize> = eligible.iter().map(|name| records[*name].line).collect();
-    let mut out = String::with_capacity(src.len() + lines.len() * (DERIVE.len() + 1));
-    for (i, line) in src.split_inclusive('\n').enumerate() {
-        if lines.contains(&(i + 1)) {
-            out.push_str(DERIVE);
-            out.push('\n');
-        }
-        out.push_str(line);
-    }
-    out
 }
 
 fn add_use_aliases(tree: &UseTree, aliases: &mut HashMap<String, Type>) {
@@ -147,8 +144,7 @@ fn add_use_aliases(tree: &UseTree, aliases: &mut HashMap<String, Type>) {
 
 struct Ctx<'a> {
     aliases: &'a HashMap<String, Type>,
-    eligible: &'a HashSet<&'a str>,
-    /// Type parameters of the type being checked; the derive bounds them.
+    eligible: &'a HashSet<String>,
     generics: &'a HashSet<String>,
 }
 
@@ -174,7 +170,7 @@ impl Ctx<'_> {
                 } else if let Some(target) = self.aliases.get(&name) {
                     self.plain(target)
                 } else {
-                    self.eligible.contains(name.as_str())
+                    self.eligible.contains(&name)
                 }
             }
             _ => false,

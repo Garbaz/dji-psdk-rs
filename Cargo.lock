@@ -179,6 +179,7 @@ dependencies = [
  "dji-psdk-sys",
  "libc",
  "log",
+ "semver",
  "serialport",
  "tempfile",
  "thiserror",
@@ -190,8 +191,9 @@ version = "0.1.0"
 dependencies = [
  "base16ct",
  "bindgen",
- "proc-macro2",
+ "prettyplease",
  "regex",
+ "semver",
  "sha2",
  "syn 3.0.10",
  "ureq",
@@ -204,6 +206,7 @@ version = "0.1.0"
 dependencies = [
  "dji-psdk",
  "log",
+ "syn 3.0.10",
  "thiserror",
 ]
 
@@ -537,6 +540,12 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "semver"
+version = "1.0.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "serialport"
