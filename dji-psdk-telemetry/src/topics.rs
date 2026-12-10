@@ -6,16 +6,16 @@
 //! plain data, which reading it from bytes relies on).
 
 use super::Topic;
-use crate::sys;
+use dji_psdk::sys;
 use sealed::TopicState;
 
 /// Not nameable outside the crate, which seals [`Topic`].
 pub(super) mod sealed {
-    use crate::callback::CallbackSlot;
-    use crate::telemetry::RawCallback;
+    use crate::RawCallback;
+    use dji_psdk::ffi::CallbackSlot;
 
     pub trait Sealed {
-        const ID: crate::sys::E_DjiFcSubscriptionTopic;
+        const ID: dji_psdk::sys::E_DjiFcSubscriptionTopic;
         const NAME: &'static str;
         fn state() -> &'static TopicState;
     }

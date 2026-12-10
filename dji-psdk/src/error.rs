@@ -16,12 +16,6 @@ pub enum Error {
     /// and cannot be torn down reliably, so it is initialized at most once
     /// per process, also if that attempt failed.
     AlreadyInitialized,
-    /// The named PSDK module is already in use. PSDK modules are global, so
-    /// there is at most one handle per module at a time.
-    InUse(&'static str),
-    /// The named telemetry topic is already subscribed. One subscription per
-    /// topic keeps unsubscribing unambiguous, as PSDK unsubscribes by topic.
-    AlreadySubscribed(&'static str),
     /// An argument does not fit PSDK's limits, e.g. a string that is longer
     /// than PSDK's buffer for it.
     InvalidArgument(String),
@@ -50,8 +44,6 @@ impl fmt::Display for Error {
             Error::AlreadyInitialized => {
                 f.write_str("PSDK was already initialized in this process")
             }
-            Error::InUse(module) => write!(f, "the PSDK {module} module is already in use"),
-            Error::AlreadySubscribed(topic) => write!(f, "topic {topic} is already subscribed"),
             Error::InvalidArgument(msg) => write!(f, "invalid argument: {msg}"),
         }
     }
@@ -163,10 +155,10 @@ mod tests {
     #[test]
     fn own_errors_are_not_psdk_codes() {
         assert_eq!(Error::AlreadyInitialized.return_code(), None);
-        assert!(!Error::InUse("telemetry").is(0));
+        assert!(!Error::AlreadyInitialized.is(0));
         assert_eq!(
-            Error::InUse("telemetry").to_string(),
-            "the PSDK telemetry module is already in use"
+            Error::AlreadyInitialized.to_string(),
+            "PSDK was already initialized in this process"
         );
     }
 }

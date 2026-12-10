@@ -9,8 +9,8 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use dji_psdk::platform::{Platform, linux::LinuxUart};
-use dji_psdk::telemetry::{Frequency, topic};
 use dji_psdk::{AppInfo, Psdk};
+use dji_psdk_telemetry::{Frequency, Telemetry, topic};
 
 fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("set {name}"))
@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init()?
         .start()?;
 
-    let telemetry = psdk.telemetry()?;
+    let telemetry = Telemetry::open(psdk.fc_subscription)?;
     // Callbacks run on PSDK's thread and must not block: hand the data over.
     let (tx, rx) = mpsc::channel();
     telemetry.subscribe_with::<topic::Quaternion>(Frequency::Hz10, move |q, timestamp| {

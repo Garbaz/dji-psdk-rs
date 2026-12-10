@@ -1,13 +1,14 @@
-//! Aircraft telemetry: PSDK's data subscription module (`DjiFcSubscription_*`).
+//! Aircraft telemetry for [`dji_psdk`]: PSDK's data subscription module
+//! (`DjiFcSubscription_*`).
 //!
 //! Each topic is a type in [`topic`]; its data is the matching struct from
 //! [`sys`].
 //!
 //! ```no_run
-//! # fn run(psdk: dji_psdk::Psdk) -> dji_psdk::Result<()> {
-//! use dji_psdk::telemetry::{Frequency, topic};
+//! # fn run(psdk: dji_psdk::Psdk) -> dji_psdk_telemetry::Result<()> {
+//! use dji_psdk_telemetry::{Frequency, Telemetry, topic};
 //!
-//! let telemetry = psdk.telemetry()?;
+//! let telemetry = Telemetry::open(psdk.fc_subscription)?;
 //!
 //! // Pushed by PSDK, on its own thread:
 //! telemetry.subscribe_with::<topic::Quaternion>(Frequency::Hz50, |q, _timestamp| {
@@ -25,7 +26,8 @@
 //!
 //! - Topics must be unsubscribed in the order they were subscribed (first
 //!   in, first out). [`Telemetry::unsubscribe`] returns PSDK's error
-//!   otherwise. Dropping the [`Telemetry`] handle unsubscribes everything.
+//!   otherwise. Closing the module ([`Telemetry::close`], or dropping the
+//!   handle) unsubscribes everything.
 //! - Topics subscribed at the same frequency share a 242-byte budget, and at
 //!   most 4 different frequencies can be in use (DJI's tutorial).
 //! - Callbacks run on PSDK's internal thread and must not block: PSDK warns
@@ -38,16 +40,56 @@
 mod topics;
 
 use core::cell::Cell;
+use core::fmt;
 use core::marker::PhantomData;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use crate::ffi::{Code, ffi_guard};
-use crate::{Error, Result, check, sys};
+use dji_psdk::ffi::{Code, guard};
+use dji_psdk::module::FcSubscription;
+use dji_psdk::{check, sys};
 
 /// The topic types.
 pub mod topic {
     pub use super::topics::*;
+}
+
+/// Result type of this crate.
+pub type Result<T, E = Error> = core::result::Result<T, E>;
+
+/// Errors of the telemetry module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Error {
+    /// An error from PSDK or the core crate.
+    Psdk(dji_psdk::Error),
+    /// The named topic is already subscribed. One subscription per topic
+    /// keeps unsubscribing unambiguous, as PSDK unsubscribes by topic.
+    AlreadySubscribed(&'static str),
+}
+
+impl From<dji_psdk::Error> for Error {
+    fn from(e: dji_psdk::Error) -> Self {
+        Error::Psdk(e)
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Psdk(e) => e.fmt(f),
+            Error::AlreadySubscribed(topic) => write!(f, "topic {topic} is already subscribed"),
+        }
+    }
+}
+
+impl core::error::Error for Error {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Error::Psdk(e) => Some(e),
+            Error::AlreadySubscribed(_) => None,
+        }
+    }
 }
 
 /// A telemetry topic. Implemented by the types in [`topic`] only.
@@ -101,34 +143,61 @@ pub(crate) type RawCallback = dyn Fn(&[u8], Timestamp) + Send + Sync;
 
 /// The telemetry module, open for as long as this handle lives.
 ///
-/// There is at most one handle at a time ([`Error::InUse`] otherwise). It is
-/// `Send` but not `Sync`: PSDK does not document whether one module may be
-/// used from several threads at once, so wrap it in a `Mutex` to share it.
-/// Dropping it closes the module (`DjiFcSubscription_DeInit`), which ends
-/// all subscriptions.
+/// Opening takes the module's [token](dji_psdk::module), so there is at most
+/// one handle at a time:
+///
+/// ```compile_fail,E0382
+/// # fn run(psdk: dji_psdk::Psdk) -> dji_psdk_telemetry::Result<()> {
+/// # use dji_psdk_telemetry::Telemetry;
+/// let a = Telemetry::open(psdk.fc_subscription)?;
+/// let b = Telemetry::open(psdk.fc_subscription)?; // the token was moved
+/// # Ok(()) }
+/// ```
+///
+/// [`close`](Self::close) gives the token back, to open the module again
+/// later. Dropping the handle closes the module too, without giving the
+/// token back. Either way, all subscriptions end
+/// (`DjiFcSubscription_DeInit`).
+///
+/// The handle is `Send` but not `Sync`: PSDK does not document whether one
+/// module may be used from several threads at once, so wrap it in a `Mutex`
+/// to share it.
 #[derive(Debug)]
 pub struct Telemetry {
+    /// `None` only during `close` and `drop`.
+    token: Option<FcSubscription>,
     _not_sync: PhantomData<Cell<()>>,
 }
 
-static IN_USE: AtomicBool = AtomicBool::new(false);
-
 impl Telemetry {
-    /// Called by `Psdk` and `PsdkSetup`, which prove that PSDK is
-    /// initialized.
+    /// Opens the telemetry module (`DjiFcSubscription_Init`).
+    ///
+    /// If this fails, the token is gone: PSDK's state of the module is
+    /// unknown, so it is not used again in this process.
     #[doc(alias = "DjiFcSubscription_Init")]
-    pub(crate) fn open() -> Result<Self> {
-        if IN_USE.swap(true, Ordering::SeqCst) {
-            return Err(Error::InUse("telemetry"));
-        }
-        // SAFETY: PSDK is initialized.
-        if let Err(e) = check(unsafe { sys::DjiFcSubscription_Init() }) {
-            IN_USE.store(false, Ordering::SeqCst);
-            return Err(e);
-        }
+    pub fn open(token: FcSubscription) -> Result<Self> {
+        // SAFETY: the token proves that PSDK is started and that no other
+        // handle to this module exists.
+        check(unsafe { sys::DjiFcSubscription_Init() })?;
         Ok(Self {
+            token: Some(token),
             _not_sync: PhantomData,
         })
+    }
+
+    /// Closes the module (`DjiFcSubscription_DeInit`), which ends all
+    /// subscriptions, and gives the token back.
+    ///
+    /// If PSDK fails to close the module, the token is gone, as with
+    /// [`open`](Self::open).
+    #[doc(alias = "DjiFcSubscription_DeInit")]
+    pub fn close(mut self) -> Result<FcSubscription> {
+        let token = self
+            .token
+            .take()
+            .expect("token present until close or drop");
+        deinit()?;
+        Ok(token)
     }
 
     /// Subscribes to `T` for polling with [`latest`](Self::latest).
@@ -191,7 +260,7 @@ impl Telemetry {
             Ok(()) => state.subscribed.store(true, Ordering::SeqCst),
             Err(_) => drop(state.callback.clear()),
         }
-        result
+        Ok(result?)
     }
 
     /// Unsubscribes from `T`. Topics must be unsubscribed in the order they
@@ -230,18 +299,27 @@ impl Telemetry {
 }
 
 impl Drop for Telemetry {
-    #[doc(alias = "DjiFcSubscription_DeInit")]
     fn drop(&mut self) {
-        // SAFETY: PSDK's telemetry module is open.
-        if let Err(e) = check(unsafe { sys::DjiFcSubscription_DeInit() }) {
-            log::warn!("closing the telemetry module failed: {e}");
+        if self.token.take().is_some() {
+            if let Err(e) = deinit() {
+                log::warn!("closing the telemetry module failed: {e}");
+            }
         }
-        topics::for_each_state(|state| {
-            state.subscribed.store(false, Ordering::SeqCst);
-            drop(state.callback.clear());
-        });
-        IN_USE.store(false, Ordering::SeqCst);
     }
+}
+
+/// Closes the module and forgets all subscriptions. Called once per open
+/// module, by `close` or `drop`.
+fn deinit() -> Result<()> {
+    // SAFETY: the module is open: the handle that calls this held the token.
+    let result = check(unsafe { sys::DjiFcSubscription_DeInit() });
+    // Also after a failure: PSDK's state is unknown then, and the module is
+    // not used again (the token is gone).
+    topics::for_each_state(|state| {
+        state.subscribed.store(false, Ordering::SeqCst);
+        drop(state.callback.clear());
+    });
+    Ok(result?)
 }
 
 /// Reads a `D` from exactly `size_of::<D>()` bytes.
@@ -259,7 +337,7 @@ unsafe extern "C" fn trampoline<T: Topic>(
     size: u16,
     timestamp: *const Timestamp,
 ) -> Code {
-    ffi_guard(T::NAME, || {
+    guard(T::NAME, || {
         if data.is_null() {
             return Ok(());
         }

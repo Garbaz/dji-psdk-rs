@@ -13,11 +13,17 @@ All notable changes to this project are documented here. The format is based on
   the `download` feature; bindings can be regenerated with the `bindgen` feature.
 - `dji-psdk`: `Error`/`Result` (PSDK return codes as `ReturnCode`, plus the crate's own
   errors), `SDK_VERSION`, and `psdk_*` cfgs for version-gated APIs.
-- `dji-psdk`: `Psdk::builder` → `init` → `start`: initializes PSDK once per process,
-  validates the app credentials against PSDK's limits beforehand, and forwards PSDK's log
-  output to the `log` crate.
-- `dji-psdk`: `telemetry` module: typed topics (`topic::Quaternion`, ...) with the data
-  structs from `sys`, subscription with closures or for polling.
+- `dji-psdk`: `Psdk::builder` → `init` → `start`/`start_with`: initializes PSDK once per
+  process, validates the app credentials against PSDK's limits beforehand, and forwards PSDK's
+  log output to the `log` crate (filtered by the logger at runtime).
+- `dji-psdk`: module tokens (`module`): one per PSDK module, handed out by `Psdk` (consumer
+  modules, after start) and inside `start_with` (payload-side modules, before start). Crates
+  wrapping a module take its token, so each module has at most one handle.
+- `dji-psdk`: `ffi` module for crates wrapping a PSDK module: `guard` (cancellation and
+  panics at the C boundary), `CallbackSlot` (closure storage for callbacks), return codes;
+  PSDK version cfgs relayed as `DEP_DJI_PSDK_*`.
+- `dji-psdk-telemetry`: PSDK's telemetry module: typed topics (`topic::Quaternion`, ...)
+  with the data structs from `sys`, subscription with closures or for polling.
 - `dji-psdk`: `platform` module: registers the OS and hardware functions PSDK needs.
   OSAL, file system and sockets are built in (the OSAL and sockets in C, so that PSDK can
   cancel its threads soundly). UART, USB bulk, network and I2C are traits; `platform::linux`

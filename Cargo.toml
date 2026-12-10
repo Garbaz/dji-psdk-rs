@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["dji-psdk-sys", "dji-psdk"]
+members = ["dji-psdk-sys", "dji-psdk", "dji-psdk-telemetry"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,3 +11,4 @@ repository = "https://github.com/Garbaz/dji-psdk-rs"
 
 [workspace.dependencies]
 dji-psdk-sys = { path = "dji-psdk-sys", version = "0.1.0" }
+dji-psdk = { path = "dji-psdk", version = "0.1.0" }

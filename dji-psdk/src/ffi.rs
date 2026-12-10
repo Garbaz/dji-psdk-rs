@@ -1,15 +1,46 @@
-//! Calling Rust code from PSDK: return codes and the guard every callback
-//! (platform functions and module callbacks alike) runs under.
+//! For module crates: running Rust code that PSDK calls.
 //!
-//! See the [`platform`](crate::platform) module docs for why cancellation
-//! is disabled while Rust code runs on a PSDK thread.
+//! PSDK calls back into the application through plain C function pointers
+//! (callbacks of its modules, and the platform functions). A module crate
+//! implements those as `unsafe extern "C"` trampolines. The rules for them:
+//!
+//! - **Every trampoline runs its body in [`guard`].** It disables thread
+//!   cancellation while Rust code runs and turns panics into an error code
+//!   instead of unwinding into C (see the [`platform`](crate::platform)
+//!   module docs for why both are needed). Nothing checks this; a
+//!   trampoline without it is unsound if its thread is cancelled or the
+//!   code panics.
+//! - **Closures live in a static [`CallbackSlot`], one per PSDK callback.**
+//!   PSDK's callbacks have no user-data pointer, so the closure cannot
+//!   travel with the registration.
+//! - **Callbacks run on PSDK's threads.** Closures are therefore
+//!   `Fn + Send + Sync + 'static`, and should not block: PSDK warns that
+//!   this can slow down the whole SDK.
+//!
+//! ```
+//! use dji_psdk::ffi::{CallbackSlot, Code, guard};
+//!
+//! static ON_EVENT: CallbackSlot<dyn Fn(u32) + Send + Sync> = CallbackSlot::new();
+//!
+//! // Registered with PSDK as the callback.
+//! unsafe extern "C" fn on_event(value: u32) -> Code {
+//!     guard("on_event", || {
+//!         ON_EVENT.call(|f| f(value));
+//!         Ok(())
+//!     })
+//! }
+//! ```
 
-/// A PSDK return code.
-pub(crate) type Code = crate::sys::T_DjiReturnCode;
+pub use crate::callback::CallbackSlot;
 
+/// A raw PSDK return code (`T_DjiReturnCode`), as trampolines return it.
+/// See [`ReturnCode`](crate::ReturnCode) for the checked form.
+pub type Code = crate::sys::T_DjiReturnCode;
+
+/// Return codes for trampolines, from PSDK's system module.
 // `DjiErrorCode` is `c_ulong` on 64-bit targets but `c_ulonglong` on armv7.
 #[allow(clippy::unnecessary_cast)]
-pub(crate) mod code {
+pub mod code {
     use super::Code;
     use crate::sys;
 
@@ -59,9 +90,13 @@ impl Drop for NoCancel {
 }
 
 /// Runs Rust code called from PSDK: with cancellation disabled, and with
-/// panics turned into `SYSTEM_ERROR` instead of unwinding into C.
+/// panics turned into [`code::SYSTEM_ERROR`] instead of unwinding into C.
 /// `what` names the operation in log messages.
-pub(crate) fn ffi_guard(what: &str, f: impl FnOnce() -> Result<(), Code>) -> Code {
+///
+/// Returns [`code::SUCCESS`] for `Ok(())` and the code for `Err(code)`.
+/// Neither disabling nor restoring cancellation is a cancellation point; a
+/// pending cancel takes effect at the thread's next cancellation point in C.
+pub fn guard(what: &str, f: impl FnOnce() -> Result<(), Code>) -> Code {
     let _no_cancel = NoCancel::new();
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(Ok(())) => code::SUCCESS,
@@ -84,13 +119,13 @@ mod tests {
 
     #[test]
     fn guard_turns_panics_into_system_error() {
-        let code = ffi_guard("test", || panic!("boom"));
+        let code = guard("test", || panic!("boom"));
         assert_eq!(code, code::SYSTEM_ERROR);
     }
 
     #[test]
     fn guard_passes_codes_through() {
-        assert_eq!(ffi_guard("test", || Ok(())), code::SUCCESS);
-        assert_eq!(ffi_guard("test", || Err(code::TIMEOUT)), code::TIMEOUT);
+        assert_eq!(guard("test", || Ok(())), code::SUCCESS);
+        assert_eq!(guard("test", || Err(code::TIMEOUT)), code::TIMEOUT);
     }
 }

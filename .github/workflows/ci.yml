@@ -75,7 +75,11 @@ jobs:
         with:
           components: miri
       - uses: Swatinem/rust-cache@v2
-      - run: cargo miri test -p dji-psdk --lib -- callback ffi telemetry::tests
+      - run: cargo miri test -p dji-psdk --lib -- callback ffi
+        env:
+          MIRIFLAGS: -Zmiri-many-seeds=0..8
+      # All but the topic table test, which reads the bindings file.
+      - run: cargo miri test -p dji-psdk-telemetry --lib -- --skip topics::tests
         env:
           MIRIFLAGS: -Zmiri-many-seeds=0..8
 

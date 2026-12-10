@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 use super::io_code;
-use crate::ffi::{Code, code, ffi_guard};
+use crate::ffi::{Code, code, guard};
 use crate::sys::{self, T_DjiDirHandle, T_DjiFileHandle, T_DjiFileInfo, T_DjiTime};
 use crate::{Result, check};
 
@@ -83,7 +83,7 @@ unsafe extern "C" fn file_open(
     mode: *const c_char,
     handle: *mut T_DjiFileHandle,
 ) -> Code {
-    ffi_guard("FileOpen", || {
+    guard("FileOpen", || {
         // SAFETY: PSDK passes valid strings and an out pointer.
         let (name, handle) = unsafe { (path(name)?, out(handle)?) };
         let mode = unsafe { path(mode)? }.as_os_str().as_bytes();
@@ -97,7 +97,7 @@ unsafe extern "C" fn file_open(
 }
 
 unsafe extern "C" fn file_close(handle: T_DjiFileHandle) -> Code {
-    ffi_guard("FileClose", || {
+    guard("FileClose", || {
         if handle.is_null() {
             return Err(code::INVALID_PARAMETER);
         }
@@ -114,7 +114,7 @@ unsafe extern "C" fn file_write(
     len: u32,
     real_len: *mut u32,
 ) -> Code {
-    ffi_guard("FileWrite", || {
+    guard("FileWrite", || {
         // SAFETY: PSDK passes an open handle, `len` readable bytes and an out pointer.
         let (mut file, real_len) = unsafe { (file(handle)?, out(real_len)?) };
         if buf.is_null() {
@@ -134,7 +134,7 @@ unsafe extern "C" fn file_read(
     len: u32,
     real_len: *mut u32,
 ) -> Code {
-    ffi_guard("FileRead", || {
+    guard("FileRead", || {
         // SAFETY: PSDK passes an open handle, `len` writable bytes and an out pointer.
         let (mut file, real_len) = unsafe { (file(handle)?, out(real_len)?) };
         if buf.is_null() {
@@ -156,7 +156,7 @@ unsafe extern "C" fn file_read(
 }
 
 unsafe extern "C" fn file_seek(handle: T_DjiFileHandle, offset: u32) -> Code {
-    ffi_guard("FileSeek", || {
+    guard("FileSeek", || {
         // SAFETY: PSDK passes an open handle.
         let mut file = unsafe { file(handle)? };
         file.seek(SeekFrom::Start(offset.into()))
@@ -168,7 +168,7 @@ unsafe extern "C" fn file_seek(handle: T_DjiFileHandle, offset: u32) -> Code {
 /// Flushes the file's data to the storage device (`fdatasync`). PSDK writes
 /// e.g. firmware upgrade files that must survive the reboot that follows.
 unsafe extern "C" fn file_sync(handle: T_DjiFileHandle) -> Code {
-    ffi_guard("FileSync", || {
+    guard("FileSync", || {
         // SAFETY: PSDK passes an open handle.
         let file = unsafe { file(handle)? };
         file.sync_data().map_err(|e| io_code("FileSync", &e))
@@ -176,7 +176,7 @@ unsafe extern "C" fn file_sync(handle: T_DjiFileHandle) -> Code {
 }
 
 unsafe extern "C" fn dir_open(dir: *const c_char, handle: *mut T_DjiDirHandle) -> Code {
-    ffi_guard("DirOpen", || {
+    guard("DirOpen", || {
         // SAFETY: PSDK passes a valid string and out pointer.
         let (dir, handle) = unsafe { (path(dir)?, out(handle)?) };
         let entries = fs::read_dir(dir)
@@ -187,7 +187,7 @@ unsafe extern "C" fn dir_open(dir: *const c_char, handle: *mut T_DjiDirHandle) -
 }
 
 unsafe extern "C" fn dir_close(handle: T_DjiDirHandle) -> Code {
-    ffi_guard("DirClose", || {
+    guard("DirClose", || {
         if handle.is_null() {
             return Err(code::INVALID_PARAMETER);
         }
@@ -201,7 +201,7 @@ unsafe extern "C" fn dir_close(handle: T_DjiDirHandle) -> Code {
 /// way to signal the end of the directory than an error (`NOT_FOUND`).
 /// `.` and `..` are not listed.
 unsafe extern "C" fn dir_read(handle: T_DjiDirHandle, info: *mut T_DjiFileInfo) -> Code {
-    ffi_guard("DirRead", || {
+    guard("DirRead", || {
         // SAFETY: created by `dir_open`; PSDK passes a valid out pointer.
         let entries =
             unsafe { handle.cast::<Mutex<ReadDir>>().as_ref() }.ok_or(code::INVALID_PARAMETER)?;
@@ -228,7 +228,7 @@ fn copy_c_string(dst: &mut [c_char], src: &[u8]) {
 
 /// Creates a directory with the default permissions (subject to the umask).
 unsafe extern "C" fn mkdir(dir: *const c_char) -> Code {
-    ffi_guard("Mkdir", || {
+    guard("Mkdir", || {
         // SAFETY: PSDK passes a valid string.
         let dir = unsafe { path(dir)? };
         fs::create_dir(dir)
@@ -238,7 +238,7 @@ unsafe extern "C" fn mkdir(dir: *const c_char) -> Code {
 
 /// Removes a file, or an empty directory if the path ends in `/`.
 unsafe extern "C" fn unlink(target: *const c_char) -> Code {
-    ffi_guard("Unlink", || {
+    guard("Unlink", || {
         // SAFETY: PSDK passes a valid string.
         let target = unsafe { path(target)? };
         if target.as_os_str().as_bytes().ends_with(b"/") {
@@ -251,7 +251,7 @@ unsafe extern "C" fn unlink(target: *const c_char) -> Code {
 }
 
 unsafe extern "C" fn rename(from: *const c_char, to: *const c_char) -> Code {
-    ffi_guard("Rename", || {
+    guard("Rename", || {
         // SAFETY: PSDK passes valid strings.
         let (from, to) = unsafe { (path(from)?, path(to)?) };
         fs::rename(from, to).map_err(|e| {
@@ -270,7 +270,7 @@ unsafe extern "C" fn rename(from: *const c_char, to: *const c_char) -> Code {
 /// systems. `T_DjiTime` is undocumented; DJI's Linux sample encoding years
 /// this way is the only evidence of what PSDK expects.
 unsafe extern "C" fn stat(target: *const c_char, info: *mut T_DjiFileInfo) -> Code {
-    ffi_guard("Stat", || {
+    guard("Stat", || {
         // SAFETY: PSDK passes a valid string and out pointer.
         let (target, info) = unsafe { (path(target)?, out(info)?) };
         let meta =

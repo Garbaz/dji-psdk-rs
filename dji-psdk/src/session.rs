@@ -4,9 +4,9 @@ use core::fmt;
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::ffi::CString;
 
+use crate::module;
 use crate::platform::Platform;
 use crate::sys;
-use crate::telemetry::Telemetry;
 use crate::{Error, Result, check};
 
 /// Credentials of your app on the [DJI developer site](https://developer.dji.com/user/apps/),
@@ -52,19 +52,47 @@ pub struct FirmwareVersion {
     pub debug: u8,
 }
 
-/// The initialized and started PSDK.
+/// The initialized and started PSDK, holding the [tokens](module) of the
+/// consumer modules.
 ///
-/// PSDK is a process-wide singleton, so this is a zero-sized token: holding
-/// one proves that PSDK was started. Copy it freely.
+/// There is one `Psdk` per process. Take a token out of it to open its
+/// module, e.g. with `dji-psdk-telemetry`:
+///
+/// ```no_run
+/// # fn run(psdk: dji_psdk::Psdk) {
+/// let token: dji_psdk::module::FcSubscription = psdk.fc_subscription;
+/// // let telemetry = dji_psdk_telemetry::Telemetry::open(token)?;
+/// # }
+/// ```
+///
+/// Tokens are moved out of the struct and can go to other threads. More
+/// fields are added as crates for more modules appear, so the struct cannot
+/// be destructured exhaustively.
 ///
 /// There is no way to shut PSDK down. `DjiCore_DeInit` is unreliable (it
 /// crashed until PSDK 3.11.1 and still fails on current versions, see
 /// [dji-sdk/Payload-SDK#482](https://github.com/dji-sdk/Payload-SDK/issues/482)),
 /// and DJI's newer samples simply exit the process. PSDK therefore lives
 /// until the process ends.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
+#[non_exhaustive]
 pub struct Psdk {
-    _private: (),
+    pub fc_subscription: module::FcSubscription,
+    pub flight_controller: module::FlightController,
+    pub camera_manager: module::CameraManager,
+    pub gimbal_manager: module::GimbalManager,
+}
+
+/// The [tokens](module) of the payload-side modules, available inside
+/// [`PsdkSetup::start_with`] only.
+///
+/// More fields are added as crates for more modules appear, so the struct
+/// cannot be destructured exhaustively.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct PayloadModules<'setup> {
+    pub payload_camera: module::PayloadCamera<'setup>,
+    pub widget: module::Widget<'setup>,
 }
 
 impl Psdk {
@@ -78,11 +106,6 @@ impl Psdk {
             serial_number: None,
             alias: None,
         }
-    }
-
-    /// Opens the telemetry module (aircraft data subscription).
-    pub fn telemetry(&self) -> Result<Telemetry> {
-        Telemetry::open()
     }
 }
 
@@ -162,10 +185,10 @@ impl PsdkBuilder {
 
 /// PSDK between initialization and start.
 ///
-/// Modules that PSDK must know about before the application starts (those
-/// that provide payload functions to DJI Pilot) are set up here. Modules
-/// that only use the aircraft's functions are available both here and on
-/// [`Psdk`].
+/// Payload-side modules (those that provide functions of the payload to DJI
+/// Pilot) must be set up before PSDK starts; use
+/// [`start_with`](Self::start_with) for them. Without any, call
+/// [`start`](Self::start).
 #[derive(Debug)]
 #[must_use = "PSDK is not started until `start` is called"]
 pub struct PsdkSetup {
@@ -173,17 +196,68 @@ pub struct PsdkSetup {
 }
 
 impl PsdkSetup {
-    /// Tells PSDK that all modules are set up (`DjiCore_ApplicationStart`).
+    /// Starts PSDK (`DjiCore_ApplicationStart`) without payload-side
+    /// modules.
     #[doc(alias = "DjiCore_ApplicationStart")]
     pub fn start(self) -> Result<Psdk> {
-        // SAFETY: PSDK was initialized (this type exists only after init).
-        check(unsafe { sys::DjiCore_ApplicationStart() })?;
-        Ok(Psdk { _private: () })
+        self.start_with(|_| Ok::<_, Error>(()))
+            .map(|(psdk, ())| psdk)
     }
 
-    /// Opens the telemetry module (aircraft data subscription).
-    pub fn telemetry(&self) -> Result<Telemetry> {
-        Telemetry::open()
+    /// Sets up payload-side modules in `setup`, then starts PSDK
+    /// (`DjiCore_ApplicationStart`).
+    ///
+    /// `setup` gets the [tokens](module) of the payload-side modules. They
+    /// cannot leave the closure, so these modules cannot be set up after
+    /// PSDK has started. What `setup` returns, typically the handles of the
+    /// modules it opened, is returned with the [`Psdk`].
+    ///
+    /// If `setup` fails, PSDK is not started and its error is returned. As
+    /// PSDK can be initialized only once, it cannot be started in this
+    /// process after that.
+    ///
+    /// The error type is `setup`'s, which must be able to hold this crate's
+    /// errors (the same pattern as e.g. `diesel`'s transactions).
+    ///
+    /// ```no_run
+    /// # fn run(setup: dji_psdk::PsdkSetup) -> dji_psdk::Result<()> {
+    /// let (psdk, widget) = setup.start_with(|payload| {
+    ///     // A crate for the widget module would open it here and return
+    ///     // its handle, e.g. `Widget::open(payload.widget, ...)`.
+    ///     let _token = payload.widget;
+    ///     Ok::<_, dji_psdk::Error>("the widget handle")
+    /// })?;
+    /// # Ok(()) }
+    /// ```
+    ///
+    /// The tokens cannot be smuggled out:
+    ///
+    /// ```compile_fail
+    /// # fn run(setup: dji_psdk::PsdkSetup) -> dji_psdk::Result<()> {
+    /// let (psdk, token) = setup.start_with(|payload| Ok::<_, dji_psdk::Error>(payload.widget))?;
+    /// # Ok(()) }
+    /// ```
+    #[doc(alias = "DjiCore_ApplicationStart")]
+    pub fn start_with<R, E>(
+        self,
+        setup: impl for<'setup> FnOnce(PayloadModules<'setup>) -> core::result::Result<R, E>,
+    ) -> core::result::Result<(Psdk, R), E>
+    where
+        E: From<Error>,
+    {
+        let r = setup(PayloadModules {
+            payload_camera: module::PayloadCamera::new(),
+            widget: module::Widget::new(),
+        })?;
+        // SAFETY: PSDK was initialized (this type exists only after init).
+        check(unsafe { sys::DjiCore_ApplicationStart() })?;
+        let psdk = Psdk {
+            fc_subscription: module::FcSubscription::new(),
+            flight_controller: module::FlightController::new(),
+            camera_manager: module::CameraManager::new(),
+            gimbal_manager: module::GimbalManager::new(),
+        };
+        Ok((psdk, r))
     }
 }
 
@@ -271,7 +345,7 @@ fn firmware_version(v: FirmwareVersion) -> Result<sys::T_DjiFirmwareVersion> {
 mod logger {
     use log::{Level, LevelFilter};
 
-    use crate::ffi::{Code, ffi_guard};
+    use crate::ffi::{Code, guard};
     use crate::{Result, check, sys};
 
     // PSDK keeps a pointer to the console it is given (it is not documented
@@ -310,7 +384,7 @@ mod logger {
     }
 
     unsafe extern "C" fn console(data: *const u8, len: u16) -> Code {
-        ffi_guard("logger console", || {
+        guard("logger console", || {
             if data.is_null() {
                 return Ok(());
             }

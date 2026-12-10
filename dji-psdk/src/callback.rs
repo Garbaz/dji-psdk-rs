@@ -25,14 +25,27 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// The closure PSDK calls for one particular callback, if any.
 ///
 /// `F` is a closure trait object such as `dyn Fn(&Data) + Send + Sync`.
-pub(crate) struct CallbackSlot<F: ?Sized> {
+pub struct CallbackSlot<F: ?Sized> {
     current: Mutex<Option<Arc<F>>>,
 }
 
-// Used from the module wrappers that are still to come.
-#[cfg_attr(not(test), allow(dead_code))]
+impl<F: ?Sized> Default for CallbackSlot<F> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<F: ?Sized> core::fmt::Debug for CallbackSlot<F> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("CallbackSlot")
+            .field("set", &self.lock().is_some())
+            .finish()
+    }
+}
+
 impl<F: ?Sized> CallbackSlot<F> {
-    pub(crate) const fn new() -> Self {
+    /// An empty slot. `const`, so it can initialize a `static`.
+    pub const fn new() -> Self {
         Self {
             current: Mutex::new(None),
         }
@@ -41,23 +54,23 @@ impl<F: ?Sized> CallbackSlot<F> {
     /// Installs `f` (or nothing) and returns the previous closure. The lock
     /// is released before this returns, so dropping the returned closure
     /// cannot deadlock, whatever its `Drop` does.
-    pub(crate) fn replace(&self, f: Option<Arc<F>>) -> Option<Arc<F>> {
+    pub fn replace(&self, f: Option<Arc<F>>) -> Option<Arc<F>> {
         std::mem::replace(&mut *self.lock(), f)
     }
 
     /// Installs `f` and returns the previous closure.
-    pub(crate) fn set(&self, f: Arc<F>) -> Option<Arc<F>> {
+    pub fn set(&self, f: Arc<F>) -> Option<Arc<F>> {
         self.replace(Some(f))
     }
 
     /// Removes the closure and returns it.
-    pub(crate) fn clear(&self) -> Option<Arc<F>> {
+    pub fn clear(&self) -> Option<Arc<F>> {
         self.replace(None)
     }
 
     /// Calls `call` with the current closure, if there is one. The lock is
     /// not held during the call.
-    pub(crate) fn call<R>(&self, call: impl FnOnce(&F) -> R) -> Option<R> {
+    pub fn call<R>(&self, call: impl FnOnce(&F) -> R) -> Option<R> {
         let current = self.lock().clone();
         current.map(|f| call(&f))
     }
@@ -77,7 +90,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::ffi::{code, ffi_guard};
+    use crate::ffi::{code, guard};
 
     type Cb = dyn Fn() -> usize + Send + Sync;
 
@@ -253,7 +266,7 @@ mod tests {
     fn panicking_closure_leaves_the_slot_usable() {
         static SLOT: CallbackSlot<Cb> = CallbackSlot::new();
         SLOT.set(Arc::new(|| panic!("boom")));
-        let code = ffi_guard("test", || {
+        let code = guard("test", || {
             SLOT.call(|f| f());
             Ok(())
         });

@@ -7,7 +7,7 @@ use std::net::Ipv4Addr;
 use std::sync::OnceLock;
 
 use super::io_code;
-use crate::ffi::{Code, code, ffi_guard};
+use crate::ffi::{Code, code, guard};
 use crate::sys;
 use crate::{Result, check};
 
@@ -290,7 +290,7 @@ unsafe extern "C" fn uart_init<U: Uart>(
     baud_rate: u32,
     h: *mut sys::T_DjiUartHandle,
 ) -> Code {
-    ffi_guard("UartInit", || {
+    guard("UartInit", || {
         // SAFETY: PSDK passes a valid out pointer.
         let h = unsafe { out(h)? };
         let num = uart_num(num)?;
@@ -304,7 +304,7 @@ unsafe extern "C" fn uart_init<U: Uart>(
 
 unsafe extern "C" fn uart_deinit<U: Uart>(h: sys::T_DjiUartHandle) -> Code {
     // SAFETY: created by `uart_init`; PSDK closes each handle once.
-    ffi_guard("UartDeInit", || unsafe { release::<U::Port>(h) })
+    guard("UartDeInit", || unsafe { release::<U::Port>(h) })
 }
 
 unsafe extern "C" fn uart_write<U: Uart>(
@@ -313,7 +313,7 @@ unsafe extern "C" fn uart_write<U: Uart>(
     len: u32,
     real_len: *mut u32,
 ) -> Code {
-    ffi_guard("UartWriteData", || {
+    guard("UartWriteData", || {
         // SAFETY: PSDK passes an open handle and valid buffers.
         let (port, buf, real_len) =
             unsafe { (handle::<U::Port>(h)?, in_buf(buf, len)?, out(real_len)?) };
@@ -328,7 +328,7 @@ unsafe extern "C" fn uart_read<U: Uart>(
     len: u32,
     real_len: *mut u32,
 ) -> Code {
-    ffi_guard("UartReadData", || {
+    guard("UartReadData", || {
         // SAFETY: PSDK passes an open handle and valid buffers.
         let (port, buf, real_len) =
             unsafe { (handle::<U::Port>(h)?, out_buf(buf, len)?, out(real_len)?) };
@@ -341,7 +341,7 @@ unsafe extern "C" fn uart_status<U: Uart>(
     num: sys::E_DjiHalUartNum,
     status: *mut sys::T_DjiUartStatus,
 ) -> Code {
-    ffi_guard("UartGetStatus", || {
+    guard("UartGetStatus", || {
         // SAFETY: PSDK passes a valid out pointer.
         let status = unsafe { out(status)? };
         status.isConnect = load::<U>(&UART).is_connected(uart_num(num)?);
@@ -351,7 +351,7 @@ unsafe extern "C" fn uart_status<U: Uart>(
 
 #[cfg(psdk_3_13)]
 unsafe extern "C" fn uart_device_info<U: Uart>(info: *mut sys::T_DjiHalUartDeviceInfo) -> Code {
-    ffi_guard("UartGetDeviceInfo", || {
+    guard("UartGetDeviceInfo", || {
         // SAFETY: PSDK passes a valid out pointer.
         let info = unsafe { out(info)? };
         let id = load::<U>(&UART).usb_device_info().ok_or(code::NONSUPPORT)?;
@@ -396,7 +396,7 @@ unsafe extern "C" fn usb_bulk_init<B: UsbBulk>(
     info: sys::T_DjiHalUsbBulkInfo,
     h: *mut sys::T_DjiUsbBulkHandle,
 ) -> Code {
-    ffi_guard("UsbBulkInit", || {
+    guard("UsbBulkInit", || {
         // SAFETY: PSDK passes a valid out pointer.
         let h = unsafe { out(h)? };
         let channel = channel_from_sys(info.channelInfo);
@@ -414,7 +414,7 @@ unsafe extern "C" fn usb_bulk_init<B: UsbBulk>(
 
 unsafe extern "C" fn usb_bulk_deinit<B: UsbBulk>(h: sys::T_DjiUsbBulkHandle) -> Code {
     // SAFETY: created by `usb_bulk_init`; PSDK closes each handle once.
-    ffi_guard("UsbBulkDeInit", || unsafe { release::<B::Channel>(h) })
+    guard("UsbBulkDeInit", || unsafe { release::<B::Channel>(h) })
 }
 
 unsafe extern "C" fn usb_bulk_write<B: UsbBulk>(
@@ -423,7 +423,7 @@ unsafe extern "C" fn usb_bulk_write<B: UsbBulk>(
     len: u32,
     real_len: *mut u32,
 ) -> Code {
-    ffi_guard("UsbBulkWriteData", || {
+    guard("UsbBulkWriteData", || {
         // SAFETY: PSDK passes an open handle and valid buffers.
         let (ch, buf, real_len) =
             unsafe { (handle::<B::Channel>(h)?, in_buf(buf, len)?, out(real_len)?) };
@@ -438,7 +438,7 @@ unsafe extern "C" fn usb_bulk_read<B: UsbBulk>(
     len: u32,
     real_len: *mut u32,
 ) -> Code {
-    ffi_guard("UsbBulkReadData", || {
+    guard("UsbBulkReadData", || {
         // SAFETY: PSDK passes an open handle and valid buffers.
         let (ch, buf, real_len) =
             unsafe { (handle::<B::Channel>(h)?, out_buf(buf, len)?, out(real_len)?) };
@@ -450,7 +450,7 @@ unsafe extern "C" fn usb_bulk_read<B: UsbBulk>(
 unsafe extern "C" fn usb_bulk_device_info<B: UsbBulk>(
     info: *mut sys::T_DjiHalUsbBulkDeviceInfo,
 ) -> Code {
-    ffi_guard("UsbBulkGetDeviceInfo", || {
+    guard("UsbBulkGetDeviceInfo", || {
         // SAFETY: PSDK passes a valid out pointer.
         let info = unsafe { out(info)? };
         let d = load::<B>(&USB_BULK).device_info();
@@ -482,7 +482,7 @@ unsafe extern "C" fn network_init<N: Network>(
     netmask: *const c_char,
     h: *mut sys::T_DjiNetworkHandle,
 ) -> Code {
-    ffi_guard("NetworkInit", || {
+    guard("NetworkInit", || {
         // SAFETY: PSDK passes valid strings and an out pointer.
         let (ip, netmask, h) = unsafe { (ipv4(ip)?, ipv4(netmask)?, out(h)?) };
         let link = load::<N>(&NETWORK)
@@ -495,13 +495,13 @@ unsafe extern "C" fn network_init<N: Network>(
 
 unsafe extern "C" fn network_deinit<N: Network>(h: sys::T_DjiNetworkHandle) -> Code {
     // SAFETY: created by `network_init`; PSDK closes each handle once.
-    ffi_guard("NetworkDeInit", || unsafe { release::<N::Link>(h) })
+    guard("NetworkDeInit", || unsafe { release::<N::Link>(h) })
 }
 
 unsafe extern "C" fn network_device_info<N: Network>(
     info: *mut sys::T_DjiHalNetworkDeviceInfo,
 ) -> Code {
-    ffi_guard("NetworkGetDeviceInfo", || {
+    guard("NetworkGetDeviceInfo", || {
         // SAFETY: PSDK passes a valid out pointer.
         let info = unsafe { out(info)? };
         let id = load::<N>(&NETWORK).adapter();
@@ -531,7 +531,7 @@ unsafe extern "C" fn i2c_init<I: I2c>(
     config: sys::T_DjiHalI2cConfig,
     h: *mut sys::T_DjiI2cHandle,
 ) -> Code {
-    ffi_guard("I2cInit", || {
+    guard("I2cInit", || {
         // SAFETY: PSDK passes a valid out pointer.
         let h = unsafe { out(h)? };
         let config = I2cConfig {
@@ -549,7 +549,7 @@ unsafe extern "C" fn i2c_init<I: I2c>(
 #[cfg(psdk_3_13)]
 unsafe extern "C" fn i2c_deinit<I: I2c>(h: sys::T_DjiI2cHandle) -> Code {
     // SAFETY: created by `i2c_init`; PSDK closes each handle once.
-    ffi_guard("I2cDeInit", || unsafe { release::<I::Bus>(h) })
+    guard("I2cDeInit", || unsafe { release::<I::Bus>(h) })
 }
 
 #[cfg(psdk_3_13)]
@@ -560,7 +560,7 @@ unsafe extern "C" fn i2c_write<I: I2c>(
     len: u32,
     real_len: *mut u32,
 ) -> Code {
-    ffi_guard("I2cWriteData", || {
+    guard("I2cWriteData", || {
         // SAFETY: PSDK passes an open handle and valid buffers.
         let (bus, buf, real_len) =
             unsafe { (handle::<I::Bus>(h)?, in_buf(buf, len)?, out(real_len)?) };
@@ -580,7 +580,7 @@ unsafe extern "C" fn i2c_read<I: I2c>(
     len: u32,
     real_len: *mut u32,
 ) -> Code {
-    ffi_guard("I2cReadData", || {
+    guard("I2cReadData", || {
         // SAFETY: PSDK passes an open handle and valid buffers.
         let (bus, buf, real_len) =
             unsafe { (handle::<I::Bus>(h)?, out_buf(buf, len)?, out(real_len)?) };
