@@ -118,7 +118,8 @@ impl Frequency {
     }
 }
 
-/// A callback as stored per topic: raw bytes in, decoding done inside.
+/// A callback as stored per topic ID. It takes the raw bytes and decodes
+/// them itself.
 pub(crate) type RawCallback = dyn Fn(&[u8], Timestamp) + Send + Sync;
 
 /// The telemetry module, open for as long as this handle lives.
@@ -349,6 +350,7 @@ fn deinit() -> Result<()> {
     Ok(result?)
 }
 
+/// Passes a value of `T` from PSDK to `T`'s callback.
 unsafe extern "C" fn trampoline<T: Topic>(
     data: *const u8,
     size: u16,
@@ -361,6 +363,7 @@ unsafe extern "C" fn trampoline<T: Topic>(
         // SAFETY: PSDK passes `size` readable bytes and a valid timestamp
         // (or null).
         let bytes = unsafe { core::slice::from_raw_parts(data, size.into()) };
+        // SAFETY: as above.
         let timestamp = unsafe { timestamp.as_ref() }.copied().unwrap_or_default();
         T::callback().call(|f| f(bytes, timestamp));
         Ok(())
@@ -391,19 +394,22 @@ mod tests {
             millisecond: 7,
             microsecond: 0,
         };
+        // SAFETY: `bytes` has 16 bytes and `ts` is valid, as PSDK passes them.
         let code = unsafe { trampoline::<T>(bytes.as_ptr(), 16, &ts) };
         assert_eq!(code, 0);
         // No callback for null data or without a subscriber.
+        // SAFETY: the trampoline accepts null data.
         assert_eq!(unsafe { trampoline::<T>(core::ptr::null(), 0, &ts) }, 0);
         <T as topics::sealed::Sealed>::callback().clear();
+        // SAFETY: as for the first call.
         assert_eq!(unsafe { trampoline::<T>(bytes.as_ptr(), 16, &ts) }, 0);
 
         assert_eq!(*GOT.lock().unwrap(), vec![(1.5, 7)]);
     }
 
-    /// The two topics DJI gives the same ID share their subscription state,
-    /// so they exclude each other. Fails if a PSDK version gives them
-    /// different IDs, and the docs on this need updating.
+    /// The two topics that DJI gives the same ID share their callback slot.
+    /// Fails if a PSDK version gives them different IDs, so that the docs
+    /// that name them can be updated.
     #[cfg(psdk_3_13)]
     #[test]
     fn topics_with_the_same_id_share_their_callback() {

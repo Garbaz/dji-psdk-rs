@@ -6,19 +6,19 @@
 //! trampoline that calls whatever closure the slot currently holds.
 //!
 //! The slot holds the closure in an `Arc`. A call clones the `Arc` under the
-//! lock and runs the closure after releasing it, so
+//! lock and runs the closure after releasing it. Therefore:
 //!
-//! - replacing or clearing the closure never frees one that is still
-//!   running (no use-after-free),
-//! - a closure may replace or clear its own slot, or call PSDK functions
-//!   that do, without deadlocking,
-//! - a closure that is being replaced is dropped outside the lock, so its
-//!   `Drop` may touch the slot too.
+//! - Replacing or clearing the closure never frees one that is still
+//!   running.
+//! - A closure may replace or clear its own slot, or call PSDK functions
+//!   that do, without deadlocking.
+//! - A closure that is being replaced is dropped outside the lock, so its
+//!   `Drop` may use the slot too.
 //!
-//! The price: right after [`replace`](CallbackSlot::replace) or
-//! [`clear`](CallbackSlot::clear) returns, a call that had already taken the
-//! old closure may still be running. Closures are `'static`, so that is
-//! never unsound, only something the public APIs built on this document.
+//! The cost is that a call that took the old closure may still be running
+//! right after [`replace`](CallbackSlot::replace) or
+//! [`clear`](CallbackSlot::clear) returns. Closures are `'static`, so that
+//! is sound, and the public APIs built on the slot document it.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 

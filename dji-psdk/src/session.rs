@@ -28,7 +28,8 @@ pub struct AppInfo {
     /// The email address of the developer account, at most 63 bytes.
     pub developer_account: String,
     /// The baud rate of the serial link to the aircraft, at most 7 digits.
-    /// It must match the aircraft's setting.
+    ///
+    /// PSDK takes it in [`sys::T_DjiUserInfo`].
     pub baud_rate: u32,
 }
 
@@ -290,7 +291,8 @@ fn invalid(msg: String) -> Error {
     Error::InvalidArgument(msg)
 }
 
-/// A C string of at most `max` bytes (without the NUL).
+/// Returns `value` as a C string of at most `max` bytes, not counting the
+/// NUL.
 fn c_string(what: &str, value: String, max: usize) -> Result<CString> {
     if value.len() > max {
         return Err(invalid(format!("{what} is longer than {max} bytes")));
@@ -298,9 +300,10 @@ fn c_string(what: &str, value: String, max: usize) -> Result<CString> {
     CString::new(value).map_err(|_| invalid(format!("{what} contains a NUL byte")))
 }
 
-/// Copies `value` into a fixed-size field. `terminated` fields keep room
-/// for a NUL; the others may be filled completely, as PSDK reads them by
-/// length.
+/// Copies `value` into a fixed-size field.
+///
+/// A `terminated` field keeps room for a NUL. The others may be filled
+/// completely, as PSDK reads them by length.
 fn fill(field: &mut [core::ffi::c_char], what: &str, value: &str, terminated: bool) -> Result<()> {
     let max = field.len() - usize::from(terminated);
     let bytes = value.as_bytes();
@@ -371,8 +374,10 @@ mod logger {
         isSupportColor: false,
     };
 
-    /// Must be called at most once, before PSDK runs (ensured by the init
-    /// flag).
+    /// Registers the logger with PSDK.
+    ///
+    /// Must be called at most once, before PSDK runs. The init flag ensures
+    /// that.
     pub(super) fn install() -> Result<()> {
         // PSDK's own filter is set once, to the most verbose level this
         // build can log at all (the `log` crate's `max_level_*` and
@@ -413,8 +418,10 @@ mod logger {
         })
     }
 
-    /// PSDK's lines carry their level as a tag such as `[Error]`; the rest
-    /// of the format differs between PSDK versions.
+    /// Returns the level of one of PSDK's log lines.
+    ///
+    /// The lines carry their level as a tag such as `[Error]`. The rest of
+    /// the format differs between PSDK versions.
     pub(super) fn level_of(line: &str) -> Level {
         [
             ("[Error]", Level::Error),
@@ -448,7 +455,7 @@ mod tests {
         f.iter().map(|&c| c as u8).take_while(|&b| b != 0).collect()
     }
 
-    /// The app info lands in PSDK's fixed-size C fields; the 32-byte app key
+    /// The app info lands in PSDK's fixed-size C fields. The 32-byte app key
     /// fills its field without a NUL, as PSDK reads it by length.
     #[test]
     fn user_info_is_filled() {
@@ -485,8 +492,8 @@ mod tests {
         assert!(s.contains("test app"));
     }
 
-    /// Log levels are found in PSDK's real line formats (samples from two
-    /// PSDK versions), also when a later tag appears in the message.
+    /// Log levels are found in PSDK's real line formats, sampled from two
+    /// PSDK versions, also when a later tag appears in the message.
     #[test]
     fn log_levels_are_read_from_tags() {
         use log::Level;

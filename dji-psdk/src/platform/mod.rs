@@ -132,7 +132,8 @@ impl core::fmt::Debug for Platform {
 
 // ---- Calling Rust from PSDK ------------------------------------------------
 
-/// Maps an I/O error from a trait method to a PSDK code, logging it.
+/// Returns the PSDK code for an I/O error from a trait method, and logs the
+/// error.
 pub(crate) fn io_code(what: &str, err: &std::io::Error) -> crate::ffi::Code {
     use crate::ffi::code;
     use std::io::ErrorKind::*;
@@ -164,26 +165,32 @@ mod tests {
     }
 
     /// PSDK accepts our handler tables and hands out our OSAL, which works when
-    /// called the way PSDK calls it. The only test in this binary that registers
-    /// with libpayloadsdk, as registration is process-wide.
+    /// called the way PSDK calls it. This is the only test in this binary that
+    /// registers with libpayloadsdk, as registration is process-wide.
     #[test]
     fn install_registers_handlers_with_psdk() {
+        // SAFETY: the getter only reads PSDK's registered handlers.
         assert!(unsafe { sys::DjiPlatform_GetOsalHandler() }.is_null());
+        // SAFETY: as above.
         assert!(unsafe { sys::DjiPlatform_GetFileSystemHandler() }.is_null());
 
         Platform::new(NoUart).install().unwrap();
 
-        // PSDK now hands out our OSAL; use it the way PSDK would.
+        // PSDK now hands out our OSAL. Use it the way PSDK would.
+        // SAFETY: the OSAL is registered, so the pointer is valid.
         let osal = unsafe { &*sys::DjiPlatform_GetOsalHandler() };
         let (mut t0, mut t1) = (0u64, 0u64);
+        // SAFETY: our OSAL functions, with valid out pointers.
         unsafe {
             assert_eq!(osal.GetTimeUs.unwrap()(&mut t0), 0);
             assert_eq!(osal.TaskSleepMs.unwrap()(5), 0);
             assert_eq!(osal.GetTimeUs.unwrap()(&mut t1), 0);
         }
         assert!(t1 - t0 >= 5_000);
+        // SAFETY: as above.
         assert!(!unsafe { sys::DjiPlatform_GetFileSystemHandler() }.is_null());
         // No network was added, so no sockets either.
+        // SAFETY: as above.
         assert!(unsafe { sys::DjiPlatform_GetSocketHandler() }.is_null());
     }
 }

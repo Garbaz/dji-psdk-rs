@@ -63,9 +63,11 @@ unsafe extern "C" {
     fn dji_psdk_rs_cancel_restore(old: core::ffi::c_int);
 }
 
-/// Disables cancellation of the current thread until dropped. Neither this
-/// nor the restore is a cancellation point. A no-op under Miri, which
-/// cannot call C.
+/// A guard that disables cancellation of the current thread until it is
+/// dropped.
+///
+/// Neither disabling nor restoring is a cancellation point. Under Miri,
+/// which cannot call C, the guard does nothing.
 struct NoCancel(#[cfg(not(miri))] core::ffi::c_int);
 
 impl NoCancel {

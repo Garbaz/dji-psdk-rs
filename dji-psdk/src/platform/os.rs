@@ -166,7 +166,7 @@ mod tests {
         fn dji_psdk_rs_test_call_then_sleep_task(call: *mut c_void) -> *mut c_void;
     }
 
-    /// `struct dji_psdk_rs_test_call` in platform.c.
+    /// The layout of `struct dji_psdk_rs_test_call` in platform.c.
     #[repr(C)]
     struct TestCall {
         func: unsafe extern "C" fn(*mut c_void),
@@ -195,12 +195,14 @@ mod tests {
         fn new(init: u32) -> Self {
             let mut h = ptr::null_mut();
             assert_eq!(
+                // SAFETY: `h` is a valid out pointer.
                 unsafe { dji_psdk_rs_semaphore_create(init, &mut h) },
                 code::SUCCESS
             );
             Self(h)
         }
         fn timed_wait(&self, ms: u32) -> Code {
+            // SAFETY: the semaphore lives until `self` is dropped.
             unsafe { dji_psdk_rs_semaphore_timed_wait(self.0, ms) }
         }
     }
@@ -208,14 +210,16 @@ mod tests {
     impl Drop for Sema {
         fn drop(&mut self) {
             assert_eq!(
+                // SAFETY: the semaphore is not used after this.
                 unsafe { dji_psdk_rs_semaphore_destroy(self.0) },
                 code::SUCCESS
             );
         }
     }
 
-    /// Timed waits in platform.c time out after the given time and return
-    /// early when posted (the absolute-deadline arithmetic is easy to get wrong).
+    /// Timed waits in platform.c time out after the given time, and return
+    /// early when posted. The arithmetic of the absolute deadline is easy to
+    /// get wrong.
     #[test]
     fn semaphore_timed_wait_times_out_and_succeeds() {
         let sema = Sema::new(0);
@@ -223,15 +227,17 @@ mod tests {
         assert_eq!(sema.timed_wait(50), code::TIMEOUT);
         assert!(start.elapsed() >= Duration::from_millis(45));
 
+        // SAFETY: the semaphore is alive.
         assert_eq!(unsafe { dji_psdk_rs_semaphore_post(sema.0) }, code::SUCCESS);
         assert_eq!(sema.timed_wait(1000), code::SUCCESS);
         assert_eq!(
+            // SAFETY: the C function rejects a null handle.
             unsafe { dji_psdk_rs_semaphore_wait(ptr::null_mut()) },
             code::INVALID_PARAMETER
         );
     }
 
-    /// Names of this process's threads.
+    /// Returns the names of this process's threads.
     fn thread_names() -> Vec<String> {
         std::fs::read_dir("/proc/self/task")
             .unwrap()
@@ -240,14 +246,16 @@ mod tests {
             .collect()
     }
 
-    /// Tasks run with their name cut to Linux's 15-byte limit (longer names
-    /// make naming fail), and TaskDestroy stops a task blocked in C, which the
-    /// cancellation design relies on.
+    /// Tasks run with their name cut to Linux's limit of 15 bytes, as longer
+    /// names make naming fail. TaskDestroy stops a task blocked in C, which
+    /// the cancellation design relies on.
     #[test]
     fn task_runs_named_and_is_cancelled_by_destroy() {
         let started = Sema::new(0);
         let mut task = ptr::null_mut();
         let name = c"psdk-test-task-with-a-long-name";
+        // SAFETY: the name, the semaphore and the out pointer outlive the
+        // call, and the sleeper task only posts the semaphore.
         unsafe {
             assert_eq!(
                 dji_psdk_rs_task_create(
@@ -264,6 +272,7 @@ mod tests {
         // Truncated to Linux's 15-byte limit.
         assert!(thread_names().iter().any(|n| n == "psdk-test-task-"));
 
+        // SAFETY: `task` is running and not used after this.
         assert_eq!(unsafe { dji_psdk_rs_task_destroy(task) }, code::SUCCESS);
         wait_for_exit("psdk-test-task");
     }
@@ -277,11 +286,12 @@ mod tests {
         }
     }
 
-    /// `guard` holds off PSDK's TaskDestroy (`pthread_cancel`) while the
-    /// Rust code runs, also through cancellation points in it; the task stops
-    /// at its next cancellation point in C instead. This is what makes Rust
+    /// `guard` holds off PSDK's TaskDestroy, which uses `pthread_cancel`, while
+    /// the Rust code runs, also through cancellation points in it. The task
+    /// stops at its next cancellation point in C instead. This makes Rust
     /// code on PSDK's tasks sound: a cancel inside it would unwind through
-    /// Rust frames (undefined behavior; in practice, the test process aborts).
+    /// Rust frames, which is undefined behavior and in practice aborts the
+    /// test process.
     #[test]
     fn cancellation_waits_for_guarded_rust_code() {
         struct Shared {
@@ -313,6 +323,8 @@ mod tests {
             arg: (&raw const shared).cast_mut().cast(),
         };
         let mut task = ptr::null_mut();
+        // SAFETY: `call` and `shared` outlive the task, which the test waits
+        // for to exit.
         unsafe {
             assert_eq!(
                 dji_psdk_rs_task_create(
@@ -326,14 +338,15 @@ mod tests {
             );
         }
         shared.entered.wait();
+        // SAFETY: `task` is running and not used after this.
         assert_eq!(unsafe { dji_psdk_rs_task_destroy(task) }, code::SUCCESS);
         shared.cancelled.wait();
         wait_for_exit("psdk-test-guard");
         assert!(shared.finished.load(SeqCst));
     }
 
-    /// A free TCP or UDP port on 127.0.0.1. PSDK's Bind rejects port 0, so
-    /// std picks one.
+    /// Returns a free TCP or UDP port on 127.0.0.1. PSDK's Bind rejects port
+    /// 0, so std picks the port.
     fn free_port(mode: sys::E_DjiSocketMode) -> u32 {
         let addr = if mode == sys::E_DjiSocketMode_DJI_SOCKET_MODE_TCP {
             std::net::TcpListener::bind("127.0.0.1:0")
@@ -349,13 +362,14 @@ mod tests {
 
     fn socket(mode: sys::E_DjiSocketMode) -> sys::T_DjiSocketHandle {
         let mut h = ptr::null_mut();
+        // SAFETY: `h` is a valid out pointer.
         assert_eq!(unsafe { dji_psdk_rs_socket(mode, &mut h) }, code::SUCCESS);
         h
     }
 
-    /// The TCP functions of platform.c connect, accept with a new handle for
-    /// the connection and the peer's address in PSDK's IP string buffer, and
-    /// send and receive on it.
+    /// The TCP functions of platform.c connect, and accept with a new handle
+    /// for the connection and the peer's address in PSDK's IP string buffer.
+    /// They send and receive on the connection.
     #[test]
     fn tcp_loopback() {
         let tcp = sys::E_DjiSocketMode_DJI_SOCKET_MODE_TCP;
@@ -367,6 +381,8 @@ mod tests {
         let (mut sent, mut got) = (0u32, 0u32);
         let mut buf = [0u8; 32];
         set_ip_buf_size();
+        // SAFETY: the handles are open until closed at the end, and the
+        // strings, buffers and out pointers are valid for each call.
         unsafe {
             assert_eq!(
                 dji_psdk_rs_socket_bind(server, ip.as_ptr(), port),
@@ -397,6 +413,7 @@ mod tests {
         assert_eq!((sent, got), (5, 5));
         assert_eq!(&buf[..5], b"hello");
         assert_ne!(peer_port, 0);
+        // SAFETY: accept wrote a NUL-terminated string to the buffer.
         let peer_ip = unsafe { core::ffi::CStr::from_ptr(peer_ip.as_ptr()) };
         assert_eq!(peer_ip, c"127.0.0.1");
     }
@@ -414,6 +431,8 @@ mod tests {
         let (mut sent, mut got, mut from_port) = (0u32, 0u32, 0u32);
         let mut from_ip = [1 as c_char; sys::DJI_IP_ADDR_STR_SIZE_MAX as usize];
         set_ip_buf_size();
+        // SAFETY: the handles are open until closed at the end, and the
+        // strings, buffers and out pointers are valid for each call.
         unsafe {
             assert_eq!(
                 dji_psdk_rs_socket_bind(rx, ip.as_ptr(), port),
@@ -440,6 +459,7 @@ mod tests {
         assert_eq!((sent, got), (10, 10));
         assert_eq!(&buf[..10], msg);
         assert_ne!(from_port, 0);
+        // SAFETY: recv wrote a NUL-terminated string to the buffer.
         let from_ip = unsafe { core::ffi::CStr::from_ptr(from_ip.as_ptr()) };
         assert_eq!(from_ip, c"127.0.0.1");
     }

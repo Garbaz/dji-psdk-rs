@@ -1,13 +1,18 @@
-//! Compiles the built-in OSAL (csrc/platform.c, see src/platform/mod.rs) and
-//! turns the PSDK version reported by `dji-psdk-sys` (DEP_PAYLOADSDK_VERSION)
-//! into cfgs for version-gated APIs, like the `openssl` crate does with
-//! `DEP_OPENSSL_VERSION_NUMBER`. `cfg(psdk_3_13)` means "PSDK >= 3.13.1", etc.
-//! The cfgs are relayed to module crates through this crate's `links` key,
-//! as `esp-idf-hal` and `esp-idf-svc` relay ESP-IDF's.
+//! Compiles the built-in OSAL in `csrc/platform.c`, and turns the PSDK
+//! version that `dji-psdk-sys` reports in `DEP_PAYLOADSDK_VERSION` into cfgs
+//! for version-gated APIs. `cfg(psdk_3_13)` means PSDK 3.13.1 or newer, and
+//! so on. The cfgs are relayed to module crates through this crate's
+//! `links` key.
+
+// The openssl crate derives cfgs from `DEP_OPENSSL_VERSION_NUMBER` the same
+// way, and esp-idf-hal and esp-idf-svc relay ESP-IDF's like this.
 
 use semver::Version;
 
-/// Keep in sync with dji-psdk-sys/sdk-versions.txt (oldest version needs no cfg).
+/// The version cfgs and the versions they stand for.
+///
+/// Keep in sync with `dji-psdk-sys/sdk-versions.txt`. The oldest version
+/// needs no cfg.
 const GATES: &[(&str, Version)] = &[
     ("psdk_3_13", Version::new(3, 13, 1)),
     ("psdk_3_14", Version::new(3, 14, 1)),

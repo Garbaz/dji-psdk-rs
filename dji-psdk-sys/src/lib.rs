@@ -15,6 +15,8 @@
 
 #![allow(non_upper_case_globals, non_camel_case_types, non_snake_case)]
 #![allow(clippy::all, rustdoc::all)]
+// bindgen's output has no SAFETY comments.
+#![allow(clippy::undocumented_unsafe_blocks)]
 // bindgen emits `#[allow(unnecessary_transmutes)]` (a lint added in Rust 1.88)
 // regardless of the configured rust_target, so older toolchains such as our
 // MSRV would warn about it as an unknown lint.
@@ -43,6 +45,7 @@ mod tests {
     /// any handler is registered it reports none.
     #[test]
     fn links_against_libpayloadsdk() {
+        // SAFETY: the getter only reads PSDK's registered handlers.
         let handler = unsafe { DjiPlatform_GetOsalHandler() };
         assert!(handler.is_null());
     }

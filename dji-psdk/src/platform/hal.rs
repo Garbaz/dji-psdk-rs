@@ -249,15 +249,22 @@ fn into_handle<T>(value: T) -> *mut c_void {
     Box::into_raw(Box::new(value)).cast()
 }
 
+/// Returns the value behind handle `h`.
+///
 /// # Safety
-/// `h` is null or came from `into_handle::<T>` and is not released during `'a`.
+///
+/// `h` must be null or come from `into_handle::<T>`, and must not be
+/// released during `'a`.
 unsafe fn handle<'a, T>(h: *mut c_void) -> Result<&'a T, Code> {
     // SAFETY: by the caller.
     unsafe { h.cast::<T>().as_ref() }.ok_or(code::INVALID_PARAMETER)
 }
 
+/// Drops the value behind handle `h`.
+///
 /// # Safety
-/// As for `handle`; afterwards `h` is invalid.
+///
+/// As for [`handle`]. `h` is invalid afterwards.
 unsafe fn release<T>(h: *mut c_void) -> Result<(), Code> {
     if h.is_null() {
         return Err(code::INVALID_PARAMETER);
@@ -267,15 +274,21 @@ unsafe fn release<T>(h: *mut c_void) -> Result<(), Code> {
     Ok(())
 }
 
+/// Returns the out parameter `p` as a reference.
+///
 /// # Safety
-/// `p` is null or valid for writes for the call.
+///
+/// `p` must be null or valid for writes during `'a`.
 unsafe fn out<'a, T>(p: *mut T) -> Result<&'a mut T, Code> {
     // SAFETY: by the caller.
     unsafe { p.as_mut() }.ok_or(code::INVALID_PARAMETER)
 }
 
+/// Returns the input buffer `buf` as a slice.
+///
 /// # Safety
-/// `buf` is null or valid for `len` bytes of reads.
+///
+/// `buf` must be null or valid for reads of `len` bytes during `'a`.
 unsafe fn in_buf<'a>(buf: *const u8, len: u32) -> Result<&'a [u8], Code> {
     if buf.is_null() {
         return Err(code::INVALID_PARAMETER);
@@ -284,8 +297,11 @@ unsafe fn in_buf<'a>(buf: *const u8, len: u32) -> Result<&'a [u8], Code> {
     Ok(unsafe { core::slice::from_raw_parts(buf, len as usize) })
 }
 
+/// Returns the output buffer `buf` as a slice.
+///
 /// # Safety
-/// `buf` is null or valid for `len` bytes of writes.
+///
+/// `buf` must be null or valid for writes of `len` bytes during `'a`.
 unsafe fn out_buf<'a>(buf: *mut u8, len: u32) -> Result<&'a mut [u8], Code> {
     if buf.is_null() {
         return Err(code::INVALID_PARAMETER);
@@ -294,7 +310,8 @@ unsafe fn out_buf<'a>(buf: *mut u8, len: u32) -> Result<&'a mut [u8], Code> {
     Ok(unsafe { core::slice::from_raw_parts_mut(buf, len as usize) })
 }
 
-/// Result of a read or write; "would block" counts as 0 bytes.
+/// Returns the byte count of a read or write for PSDK, with "no data yet"
+/// errors as 0 bytes.
 fn transferred(what: &str, r: io::Result<usize>) -> Result<u32, Code> {
     match r {
         Ok(n) => Ok(n.try_into().unwrap_or(u32::MAX)),
@@ -319,7 +336,7 @@ fn uart_num(raw: sys::E_DjiHalUartNum) -> Result<UartNum, Code> {
     }
 }
 
-/// PSDK's I2C address as a 7-bit address.
+/// Returns PSDK's I2C address as a 7-bit address.
 #[cfg(psdk_3_13)]
 fn seven_bit(address: u16) -> Result<u8, Code> {
     u8::try_from(address)
@@ -331,22 +348,25 @@ fn seven_bit(address: u16) -> Result<u8, Code> {
         })
 }
 
-/// Error of an I2C transfer as a PSDK code.
+/// Returns the PSDK code for a failed I2C transfer, and logs the error.
 #[cfg(psdk_3_13)]
 fn i2c_code(what: &str, address: u8, err: &impl embedded_hal::i2c::Error) -> Code {
     log::warn!("{what} at {address:#04x} failed: {err:?}");
     code::SYSTEM_ERROR
 }
 
-/// Locks an I2C bus, which `embedded_hal` uses through `&mut`.
+/// Locks an I2C bus, which embedded-hal uses through `&mut`.
 #[cfg(psdk_3_13)]
 fn lock<B>(bus: &Mutex<B>) -> std::sync::MutexGuard<'_, B> {
     // A panic in the bus implementation leaves no state of ours behind.
     bus.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Parses the C string `p` as an IPv4 address.
+///
 /// # Safety
-/// `p` is null or a valid NUL-terminated string.
+///
+/// `p` must be null or a valid NUL-terminated string.
 unsafe fn ipv4(p: *const c_char) -> Result<Ipv4Addr, Code> {
     if p.is_null() {
         return Err(code::INVALID_PARAMETER);
@@ -754,6 +774,8 @@ mod tests {
         let h = into_handle(Loopback::default());
         let mut buf = [0u8; 8];
         let mut n = 0;
+        // SAFETY: `h` is live until its deinit, and the buffers and out
+        // pointers are valid for each call. The null handles are rejected.
         unsafe {
             // Nothing to read yet: success with 0 bytes.
             assert_eq!(

@@ -1,5 +1,5 @@
-//! Turns the PSDK version cfgs relayed by `dji-psdk` (DEP_DJI_PSDK_*, see its
-//! crate docs) into cfgs of this crate.
+//! Turns the PSDK version cfgs that `dji-psdk` relays in `DEP_DJI_PSDK_*`
+//! into cfgs of this crate.
 
 fn main() {
     let var =

@@ -37,8 +37,11 @@ pub(super) fn install() -> Result<()> {
     check(unsafe { sys::DjiPlatform_RegFileSystemHandler(&handler) })
 }
 
+/// Returns the C string `p` as a path.
+///
 /// # Safety
-/// `p` is null or a valid NUL-terminated string that outlives the call.
+///
+/// `p` must be null or a valid NUL-terminated string that outlives `'a`.
 unsafe fn path<'a>(p: *const c_char) -> Result<&'a Path, Code> {
     if p.is_null() {
         return Err(code::INVALID_PARAMETER);
@@ -48,21 +51,29 @@ unsafe fn path<'a>(p: *const c_char) -> Result<&'a Path, Code> {
     Ok(Path::new(OsStr::from_bytes(bytes)))
 }
 
+/// Returns the out parameter `p` as a reference.
+///
 /// # Safety
-/// `p` is null or a pointer to `T` that is valid for the call.
+///
+/// `p` must be null or a pointer to `T` that is valid during `'a`.
 unsafe fn out<'a, T>(p: *mut T) -> Result<&'a mut T, Code> {
     // SAFETY: by the caller.
     unsafe { p.as_mut() }.ok_or(code::INVALID_PARAMETER)
 }
 
+/// Returns the file behind handle `h`.
+///
 /// # Safety
-/// `h` is null or a handle created by `file_open` and not yet closed.
+///
+/// `h` must be null or a handle created by `file_open`, not closed during
+/// `'a`.
 unsafe fn file<'a>(h: T_DjiFileHandle) -> Result<&'a File, Code> {
     // SAFETY: by the caller.
     unsafe { h.cast::<File>().as_ref() }.ok_or(code::INVALID_PARAMETER)
 }
 
-/// Options for a C `fopen` mode string ("r", "w+", "ab", ...).
+/// Returns the open options for a C `fopen` mode string, such as `r`, `w+`
+/// or `ab`.
 fn open_options(mode: &[u8]) -> Option<OpenOptions> {
     let plus = mode.contains(&b'+');
     let mut o = OpenOptions::new();
@@ -86,6 +97,7 @@ unsafe extern "C" fn file_open(
     guard("FileOpen", || {
         // SAFETY: PSDK passes valid strings and an out pointer.
         let (name, handle) = unsafe { (path(name)?, out(handle)?) };
+        // SAFETY: PSDK passes a valid mode string.
         let mode = unsafe { path(mode)? }.as_os_str().as_bytes();
         let options = open_options(mode).ok_or(code::INVALID_PARAMETER)?;
         let file = options
@@ -120,6 +132,7 @@ unsafe extern "C" fn file_write(
         if buf.is_null() {
             return Err(code::INVALID_PARAMETER);
         }
+        // SAFETY: PSDK passes `len` readable bytes, and `buf` is not null.
         let buf = unsafe { core::slice::from_raw_parts(buf, len as usize) };
         file.write_all(buf).map_err(|e| io_code("FileWrite", &e))?;
         *real_len = len;
@@ -140,6 +153,7 @@ unsafe extern "C" fn file_read(
         if buf.is_null() {
             return Err(code::INVALID_PARAMETER);
         }
+        // SAFETY: PSDK passes `len` writable bytes, and `buf` is not null.
         let buf = unsafe { core::slice::from_raw_parts_mut(buf, len as usize) };
         let mut n = 0;
         while n < buf.len() {
@@ -165,8 +179,10 @@ unsafe extern "C" fn file_seek(handle: T_DjiFileHandle, offset: u32) -> Code {
     })
 }
 
-/// Flushes the file's data to the storage device (`fdatasync`). PSDK writes
-/// e.g. firmware upgrade files that must survive the reboot that follows.
+/// Flushes the file's data to the storage device, like `fdatasync`.
+///
+/// PSDK writes files such as firmware upgrades, which must survive the
+/// reboot that follows.
 unsafe extern "C" fn file_sync(handle: T_DjiFileHandle) -> Code {
     guard("FileSync", || {
         // SAFETY: PSDK passes an open handle.
@@ -197,14 +213,17 @@ unsafe extern "C" fn dir_close(handle: T_DjiDirHandle) -> Code {
     })
 }
 
-/// Fills `path` (the entry's name) and `isDir`. The interface has no other
-/// way to signal the end of the directory than an error (`NOT_FOUND`).
-/// `.` and `..` are not listed.
+/// Reads the next directory entry into `info`: its name and whether it is a
+/// directory.
+///
+/// `.` and `..` are skipped. The end of the directory is reported as
+/// `NOT_FOUND`, as the interface has no other way to signal it.
 unsafe extern "C" fn dir_read(handle: T_DjiDirHandle, info: *mut T_DjiFileInfo) -> Code {
     guard("DirRead", || {
         // SAFETY: created by `dir_open`; PSDK passes a valid out pointer.
         let entries =
             unsafe { handle.cast::<Mutex<ReadDir>>().as_ref() }.ok_or(code::INVALID_PARAMETER)?;
+        // SAFETY: PSDK passes a valid out pointer.
         let info = unsafe { out(info)? };
         let mut entries = entries.lock().unwrap_or_else(|e| e.into_inner());
         let entry = match entries.next() {
@@ -226,7 +245,8 @@ fn copy_c_string(dst: &mut [c_char], src: &[u8]) {
     dst[n] = 0;
 }
 
-/// Creates a directory with the default permissions (subject to the umask).
+/// Creates a directory with the default permissions, as restricted by the
+/// umask.
 unsafe extern "C" fn mkdir(dir: *const c_char) -> Code {
     guard("Mkdir", || {
         // SAFETY: PSDK passes a valid string.
@@ -263,12 +283,13 @@ unsafe extern "C" fn rename(from: *const c_char, to: *const c_char) -> Code {
     })
 }
 
-/// Fills `size`, `isDir` and both times (from the modification time; Linux
-/// has no reliable creation time).
+/// Reads a file's size, whether it is a directory, and its times into
+/// `info`.
 ///
-/// Times are local time with years counted from 1980, as in FAT file
-/// systems. `T_DjiTime` is undocumented; DJI's Linux sample encoding years
-/// this way is the only evidence of what PSDK expects.
+/// Both times are the modification time, as Linux has no reliable creation
+/// time. They are local time with years counted from 1980, as in FAT file
+/// systems. `T_DjiTime` is undocumented, and DJI's Linux sample, which
+/// counts years this way, is the only evidence of what PSDK expects.
 unsafe extern "C" fn stat(target: *const c_char, info: *mut T_DjiFileInfo) -> Code {
     guard("Stat", || {
         // SAFETY: PSDK passes a valid string and out pointer.
@@ -295,6 +316,7 @@ fn local_time(t: SystemTime) -> Option<T_DjiTime> {
     };
     // SAFETY: `tm` is plain data; localtime_r only writes to it.
     let mut tm: libc::tm = unsafe { core::mem::zeroed() };
+    // SAFETY: both pointers are valid for the call.
     if unsafe { libc::localtime_r(&secs, &mut tm) }.is_null() {
         return None;
     }
@@ -335,6 +357,8 @@ mod tests {
         let sub = dir.join("sub");
         let file_a = sub.join("a.bin");
         let file_b = sub.join("b.bin");
+        // SAFETY: the strings and out pointers are valid for each call, and
+        // every handle is used between its open and its close.
         unsafe {
             assert_eq!(mkdir(c(&dir).as_ptr()), code::SUCCESS);
             assert_eq!(mkdir(c(&sub).as_ptr()), code::SUCCESS);

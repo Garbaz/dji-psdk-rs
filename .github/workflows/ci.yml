@@ -136,7 +136,10 @@ jobs:
     env:
       DOCS_RS: "1"
       PSDK_ROOT: ""
+      RUSTDOCFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo doc --workspace --no-deps
+      # Internal docs follow the same rules, so their links are checked too.
+      - run: cargo doc --workspace --no-deps --document-private-items

@@ -115,7 +115,8 @@ fn read_sdk_versions(manifest_dir: &Path) -> Vec<SdkVersion> {
     versions
 }
 
-/// Non-empty, non-comment lines of a whitespace-separated table.
+/// Returns the non-empty, non-comment lines of a whitespace-separated table,
+/// split into fields.
 fn data_lines(text: &str) -> impl Iterator<Item = Vec<&str>> {
     text.lines()
         .map(str::trim)
@@ -146,7 +147,7 @@ fn read_header_version(include_dir: &Path) -> Version {
     )
 }
 
-/// The `PSDK_VERSION` environment variable, if set.
+/// Returns the version in `PSDK_VERSION`, if it is set.
 fn env_version() -> Option<Version> {
     let v = env_var("PSDK_VERSION")?;
     Some(
@@ -289,7 +290,8 @@ fn download_sdk(_: &Path, _: &Path, _: &[SdkVersion]) -> (Version, PathBuf) {
     )
 }
 
-/// Maps the Rust target to the toolchain directory DJI ships under `psdk_lib/lib/`.
+/// Returns the directory under `psdk_lib/lib/` with DJI's library for the
+/// Rust target.
 fn toolchain_dir() -> &'static str {
     let var = |k: &str| env::var(k).unwrap_or_default();
     let (os, target_env, arch, abi) = (

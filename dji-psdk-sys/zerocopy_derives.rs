@@ -23,8 +23,8 @@ use std::collections::{HashMap, HashSet};
 
 use syn::{Attribute, GenericArgument, Item, PathArguments, Type, UseTree, parse_quote};
 
-/// Primitive types (also as `::std::os::raw::*` / `::core::ffi::*` C
-/// types) for which every bit pattern is a valid value.
+/// The primitive types for which every bit pattern is valid, also under
+/// their `::std::os::raw::*` and `::core::ffi::*` names.
 const PRIMITIVES: &[&str] = &[
     "u8",
     "u16",

@@ -9,31 +9,39 @@ use super::{RawCallback, Topic};
 use dji_psdk::ffi::CallbackSlot;
 use dji_psdk::sys;
 
-/// Not nameable outside the crate, which seals [`Topic`].
+/// A module that cannot be named outside the crate, which seals [`Topic`].
 pub(super) mod sealed {
     use crate::RawCallback;
     use dji_psdk::ffi::CallbackSlot;
 
+    /// The supertrait of [`Topic`](crate::Topic), with what the crate needs
+    /// to know about a topic.
     pub trait Sealed {
+        /// The topic's PSDK topic ID.
         const ID: dji_psdk::sys::E_DjiFcSubscriptionTopic;
+        /// The topic's type name, for errors and logs.
         const NAME: &'static str;
 
-        /// The callback of the topic's PSDK ID, shared with any other topic
-        /// that has the same ID (only one of them is subscribed at a time).
+        /// Returns the callback slot of the topic's PSDK topic ID.
+        ///
+        /// Topics with the same ID share the slot. Only one of them can be
+        /// subscribed at a time.
         fn callback() -> &'static CallbackSlot<RawCallback> {
             &super::CALLBACKS[Self::ID as usize]
         }
     }
 }
 
-/// PSDK's topic IDs of the flight controller run from 0 to `TOTAL_NUMBER`.
+/// The number of PSDK's flight controller topic IDs, which run from 0 up to
+/// `TOTAL_NUMBER`.
 const ID_COUNT: usize =
     sys::E_DjiFcSubscriptionTopic_DJI_FC_SUBSCRIPTION_TOPIC_TOTAL_NUMBER as usize;
 
-/// One callback per PSDK topic ID, where the trampolines find them.
+/// The callback slots, one per PSDK topic ID, where the trampolines find the
+/// callbacks.
 static CALLBACKS: [CallbackSlot<RawCallback>; ID_COUNT] = [const { CallbackSlot::new() }; ID_COUNT];
 
-/// The callbacks of all topic IDs.
+/// Returns the callback slots of all topic IDs.
 pub(super) fn callbacks() -> &'static [CallbackSlot<RawCallback>] {
     &CALLBACKS
 }
