@@ -24,17 +24,46 @@ pub struct UsbId {
 /// An open, bidirectional byte link: a serial port or a USB bulk channel.
 ///
 /// PSDK may read and write from different threads at the same time, so a
-/// channel is read and written through shared references, like
-/// [`File`](std::fs::File) and [`TcpStream`](std::net::TcpStream) are
-/// (`&File: Read + Write`). This trait is implemented for every such type;
-/// implement [`io::Read`] and [`io::Write`] for `&YourType` to make one.
+/// channel is read and written through shared references, as
+/// [`File`](std::fs::File) and [`TcpStream`](std::net::TcpStream) are. This
+/// trait is implemented for every type `T` for which `&T` implements
+/// [`io::Read`] and [`io::Write`].
 ///
-/// Reads and writes follow std's contract. PSDK knows only "this many bytes
-/// were transferred", so `Ok(0)`, [`WouldBlock`](io::ErrorKind::WouldBlock),
+/// PSDK only learns how many bytes were transferred. `Ok(0)`,
+/// [`WouldBlock`](io::ErrorKind::WouldBlock),
 /// [`TimedOut`](io::ErrorKind::TimedOut) and
 /// [`Interrupted`](io::ErrorKind::Interrupted) all reach it as 0 bytes.
+///
 /// PSDK polls the UART, so a UART read should return promptly when there is
 /// no data. USB bulk reads may block until data arrives.
+///
+/// # Examples
+///
+/// ```
+/// use std::io::{self, Read, Write};
+///
+/// /// A channel that discards what is written and never has data.
+/// struct Null;
+///
+/// impl Read for &Null {
+///     fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+///         Err(io::ErrorKind::WouldBlock.into())
+///     }
+/// }
+///
+/// impl Write for &Null {
+///     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+///         Ok(buf.len())
+///     }
+///     fn flush(&mut self) -> io::Result<()> {
+///         Ok(())
+///     }
+/// }
+///
+/// fn assert_channel<T: dji_psdk::platform::Channel>() {}
+/// assert_channel::<Null>();
+/// assert_channel::<std::fs::File>();
+/// ```
 pub trait Channel: shared::Shared + Send + Sync + 'static {}
 
 impl<T> Channel for T
@@ -44,8 +73,8 @@ where
 {
 }
 
-/// Seals [`Channel`] and gives the trampolines its methods: bounds on
-/// `&Self` are not implied by `T: Channel`, supertrait methods are.
+// Seals `Channel` and gives the trampolines its methods: bounds on `&Self`
+// are not implied by `T: Channel`, but supertrait methods are available.
 mod shared {
     use std::io;
 
@@ -70,34 +99,39 @@ mod shared {
 
 // ---- UART ------------------------------------------------------------------
 
-/// PSDK's names for the serial ports it uses.
+/// The serial ports PSDK uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum UartNum {
-    /// The main link to the aircraft (a chip UART or a USB-to-TTL adapter).
+    /// The main serial link to the aircraft.
     Uart0,
-    /// Only on the M300/M350 RTK extension port: a USB virtual serial port
-    /// such as `/dev/ttyACM0`.
+    /// A second serial link that some aircraft ports use, see
+    /// [`sys::E_DjiHalUartNum_DJI_HAL_UART_NUM_1`].
     Uart1,
 }
 
-/// The serial link to the aircraft. Required.
+/// The serial links to the aircraft. Every [`Platform`](super::Platform)
+/// has one.
 pub trait Uart: Send + Sync + 'static {
     type Port: Channel;
 
     /// Opens `num` with 8N1 framing at `baud_rate`, without flow control.
     fn open(&self, num: UartNum, baud_rate: u32) -> io::Result<Self::Port>;
 
-    /// Whether `num` is connected. A serial port has no general way to tell,
-    /// so the default says yes.
+    /// Returns `true` if `num` is connected.
+    ///
+    /// The default returns `true`, as a serial port has no general way to
+    /// tell.
     fn is_connected(&self, num: UartNum) -> bool {
         let _ = num;
         true
     }
 
-    /// The USB ID of a USB serial adapter that is connected directly to the
-    /// aircraft (DJI: needed for the E-Port V2 ribbon cable). Only PSDK
-    /// 3.13.1 and newer ask for it; `None` registers nothing.
+    /// Returns the USB ID of the USB serial adapter that is connected to the
+    /// aircraft, for PSDK's `UartGetDeviceInfo`.
+    ///
+    /// PSDK asks for it from version 3.13.1 on. For the default, `None`,
+    /// the function is not registered.
     fn usb_device_info(&self) -> Option<UsbId> {
         None
     }
@@ -105,7 +139,7 @@ pub trait Uart: Send + Sync + 'static {
 
 // ---- USB bulk --------------------------------------------------------------
 
-/// One USB bulk channel: interface number and endpoint addresses.
+/// One USB bulk channel: its interface number and endpoint addresses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct UsbBulkChannelInfo {
     pub interface: u16,
@@ -113,14 +147,12 @@ pub struct UsbBulkChannelInfo {
     pub endpoint_out: u16,
 }
 
-/// What this computer reports about its USB bulk channels in device mode.
+/// The USB ID and bulk channels this computer reports in device mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct UsbBulkDeviceInfo {
     pub id: UsbId,
-    /// Channel 0 carries video streams; channel 1 perception images and
-    /// media downloads (documented only in DJI's samples). PSDK before
-    /// 3.13.1 has only the
-    /// first two channels and ignores the third.
+    /// The channels, in PSDK's order. PSDK before 3.13.1 uses the first two
+    /// only.
     pub channels: [UsbBulkChannelInfo; 3],
 }
 
@@ -128,40 +160,43 @@ pub struct UsbBulkDeviceInfo {
 pub trait UsbBulk: Send + Sync + 'static {
     type Channel: Channel;
 
-    /// Opens a bulk channel. `host` is `None` in device (gadget) mode, the
-    /// usual case for onboard computers. In host mode it is the USB device
-    /// to open.
+    /// Opens a bulk channel.
+    ///
+    /// `host` is the USB device to open in host mode, or `None` in device
+    /// (gadget) mode.
     fn open(&self, channel: UsbBulkChannelInfo, host: Option<UsbId>) -> io::Result<Self::Channel>;
 
-    /// This computer's USB ID and channels in device mode.
+    /// Returns this computer's USB ID and channels for device mode.
     fn device_info(&self) -> UsbBulkDeviceInfo;
 }
 
-/// How many USB bulk channels the PSDK version in use supports (2 before
-/// PSDK 3.13.1, 3 after).
+/// The number of USB bulk channels of the PSDK version in use.
 pub const USB_BULK_CHANNELS: usize = sys::E_DjiHalUsbBulkNum_DJI_HAL_USB_BULK_NUM_MAX as usize;
 
 // ---- Network ---------------------------------------------------------------
 
 /// The network link to the aircraft.
 pub trait Network: Send + Sync + 'static {
-    /// Kept while the link is up; dropped when PSDK takes it down.
+    /// A value that is kept while the link is up and dropped when PSDK
+    /// takes it down.
     type Link: Send + Sync + 'static;
 
-    /// Called with the address PSDK assigns to the local interface. An
-    /// implementation can configure the interface here (which needs root);
-    /// if the system already configures it, this can just return `Ok(())`.
+    /// Brings the link up, with the address PSDK assigns to the local
+    /// interface.
+    ///
+    /// An implementation can configure the interface here, which usually
+    /// needs root. If the system configures it already, this only returns
+    /// the link value.
     fn init(&self, ip: Ipv4Addr, netmask: Ipv4Addr) -> io::Result<Self::Link>;
 
-    /// The USB ID of the USB network adapter connected to the aircraft.
+    /// Returns the USB ID of the USB network adapter connected to the
+    /// aircraft.
     fn adapter(&self) -> UsbId;
 }
 
 // ---- I2C -------------------------------------------------------------------
 
-/// Parameters PSDK opens an I2C bus with. DJI does not document what they
-/// mean: its Linux samples ignore both, its STM32 sample uses `speed` as the
-/// bus clock in Hz.
+/// The parameters PSDK opens an I2C bus with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct I2cConfig {
     /// `i2cSpeed` as PSDK passes it.
@@ -170,16 +205,16 @@ pub struct I2cConfig {
     pub address: u16,
 }
 
-/// The I2C bus PSDK talks to devices on as master. Only used from PSDK
-/// 3.13.1 on.
+/// The I2C bus PSDK uses as master, from version 3.13.1 on.
 pub trait I2c: Send + Sync + 'static {
-    /// An open bus, e.g. `linux_embedded_hal::I2cdev`.
+    /// An open bus, such as `linux_embedded_hal::I2cdev`.
     ///
-    /// Addresses are 7-bit. PSDK passes them as `u16` without saying which
-    /// width it means; all of DJI's sample implementations use 7-bit
-    /// addressing, so the crate does too and refuses addresses above `0x7f`.
+    /// Addresses are 7-bit, and PSDK's calls with an address above `0x7f`
+    /// fail. PSDK does not specify the width of its `u16` addresses, and
+    /// DJI's sample implementations all use 7-bit addressing.
     type Bus: embedded_hal::i2c::I2c + Send + 'static;
 
+    /// Opens the bus with PSDK's `config`.
     fn open(&self, config: I2cConfig) -> io::Result<Self::Bus>;
 }
 

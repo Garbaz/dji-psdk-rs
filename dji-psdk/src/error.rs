@@ -3,35 +3,45 @@ use core::num::NonZeroU64;
 
 use crate::sys;
 
-/// Result type of the safe wrappers.
+/// A specialized [`Result`](core::result::Result) type for PSDK operations.
 pub type Result<T, E = Error> = core::result::Result<T, E>;
 
-/// Errors of the safe API.
+/// An error from PSDK or from this crate's checks.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// PSDK returned a non-success code.
+    /// PSDK returned an error code.
     #[error(transparent)]
     Psdk(#[from] ReturnCode),
-    /// PSDK was already initialized in this process. PSDK keeps global state
-    /// and cannot be torn down reliably, so it is initialized at most once
-    /// per process, also if that attempt failed.
+    /// PSDK was already initialized in this process, possibly without
+    /// success. PSDK cannot be shut down, so it is initialized at most once
+    /// per process.
     #[error("PSDK was already initialized in this process")]
     AlreadyInitialized,
-    /// An argument does not fit PSDK's limits, e.g. a string that is longer
-    /// than PSDK's buffer for it.
+    /// An argument does not fit PSDK's limits, such as a string that is
+    /// longer than PSDK's field for it.
     #[error("invalid argument: {0}")]
     InvalidArgument(String),
 }
 
 impl Error {
-    /// Whether this is the given PSDK code, e.g.
-    /// `err.is(sys::DjiErrorCode_DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT)`.
+    /// Returns `true` if PSDK reported `code`, one of the
+    /// `sys::DjiErrorCode_*` constants.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use dji_psdk::{Error, sys};
+    ///
+    /// fn is_timeout(err: &Error) -> bool {
+    ///     err.is(sys::DjiErrorCode_DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT)
+    /// }
+    /// ```
     pub fn is(&self, code: sys::DjiErrorCode) -> bool {
         matches!(self, Error::Psdk(c) if c.is(code))
     }
 
-    /// The PSDK return code, if PSDK reported this error.
+    /// Returns PSDK's return code, if PSDK reported this error.
     pub fn return_code(&self) -> Option<ReturnCode> {
         match self {
             Error::Psdk(c) => Some(*c),
@@ -40,14 +50,17 @@ impl Error {
     }
 }
 
-/// A non-success PSDK return code (`T_DjiReturnCode`).
-///
-/// PSDK codes are 64 bit: bits 32..40 hold the module (`E_DjiErrorModule`),
-/// the low 32 bits hold a module-specific raw code.
+/// A PSDK return code other than success ([`sys::T_DjiReturnCode`]).
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ReturnCode(NonZeroU64);
 
-/// Converts a PSDK return code into a `Result`.
+/// Returns `Ok(())` for PSDK's success code.
+///
+/// # Errors
+///
+/// Returns [`Error::Psdk`] for any other code.
+///
+/// # Examples
 ///
 /// ```
 /// use dji_psdk::{check, sys};
@@ -64,24 +77,27 @@ pub fn check(code: sys::T_DjiReturnCode) -> Result<()> {
 }
 
 impl ReturnCode {
-    /// The full 64-bit return code as returned by the SDK.
+    /// Returns the code as PSDK returned it.
     pub fn code(self) -> u64 {
         self.0.get()
     }
 
-    /// The SDK module that produced the error.
+    /// Returns the PSDK module that reported the error.
     pub fn module(self) -> sys::E_DjiErrorModule {
+        // PSDK composes codes from the module index and a raw code, with
+        // the masks and offset from its `dji_error.h`.
         let m =
             (self.code() & sys::DJI_ERROR_MODULE_INDEX_MASK) >> sys::DJI_ERROR_MODULE_INDEX_OFFSET;
         m as sys::E_DjiErrorModule
     }
 
-    /// The module-specific raw error code.
+    /// Returns the module-specific part of the code.
     pub fn raw_code(self) -> u32 {
         (self.code() & u64::from(sys::DJI_ERROR_RAW_CODE_MASK)) as u32
     }
 
-    /// Whether this is the given well-known code.
+    /// Returns `true` if this is `code`, one of the `sys::DjiErrorCode_*`
+    /// constants.
     // `DjiErrorCode` is `c_ulong` on 64-bit targets but `c_ulonglong` on armv7.
     #[allow(clippy::useless_conversion)]
     pub fn is(self, code: sys::DjiErrorCode) -> bool {

@@ -1,9 +1,9 @@
-//! Default implementations of the hardware links for standard Linux devices.
+//! Hardware links for standard Linux devices.
 //!
-//! Device paths and IDs are configuration, since they differ between boards
-//! and setups. There are no defaults for [`Network`](super::Network) and
-//! [`I2c`](super::I2c): configuring network interfaces is the system's job,
-//! and the I2C link is board specific.
+//! Device paths and USB IDs are parameters, as they differ between boards.
+//! There is no [`Network`](super::Network) implementation, as configuring
+//! network interfaces is the system's job. For [`I2c`](super::I2c), an
+//! implementation can return `linux_embedded_hal::I2cdev` as its bus.
 
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -19,10 +19,10 @@ use super::{
 
 // ---- UART ------------------------------------------------------------------
 
-/// Serial ports (`/dev/tty*`) via the [`serialport`] crate.
+/// Serial ports (`/dev/tty*`), opened with the [`serialport`] crate.
 ///
-/// Ports are opened exclusively, so a second PSDK program cannot open the
-/// same port and interleave its traffic with ours.
+/// Ports are opened exclusively, so no other program can use a port at the
+/// same time.
 #[derive(Debug, Clone)]
 pub struct LinuxUart {
     uart0: PathBuf,
@@ -31,7 +31,8 @@ pub struct LinuxUart {
 }
 
 impl LinuxUart {
-    /// Uses `uart0` (e.g. `/dev/ttyUSB0`) as the main link.
+    /// Creates a UART link with `uart0`, such as `/dev/ttyUSB0`, as the main
+    /// port.
     pub fn new(uart0: impl Into<PathBuf>) -> Self {
         Self {
             uart0: uart0.into(),
@@ -40,15 +41,13 @@ impl LinuxUart {
         }
     }
 
-    /// Sets the second port, a USB virtual serial port (e.g. `/dev/ttyACM0`)
-    /// that only the M300/M350 RTK extension port uses.
+    /// Sets the port for [`UartNum::Uart1`], such as `/dev/ttyACM0`.
     pub fn uart1(mut self, path: impl Into<PathBuf>) -> Self {
         self.uart1 = Some(path.into());
         self
     }
 
-    /// Reports `id` as the USB serial adapter connected directly to the
-    /// aircraft (see [`Uart::usb_device_info`]).
+    /// Sets the USB ID that [`Uart::usb_device_info`] returns.
     pub fn usb_device(mut self, id: UsbId) -> Self {
         self.usb_device = Some(id);
         self
@@ -78,8 +77,9 @@ impl Uart for LinuxUart {
     }
 }
 
-/// An open serial port. Reads return at once, so reads and writes can share
-/// one lock without holding each other up for long.
+/// An open serial port. Reads return at once when there is no data.
+// Reads return at once, so reads and writes can share one lock without
+// holding each other up for long.
 #[derive(Debug)]
 pub struct SerialPort(Mutex<TTYPort>);
 
@@ -118,13 +118,26 @@ pub struct FfsChannel {
     pub read_endpoint: PathBuf,
 }
 
-/// USB bulk in device mode via Linux FunctionFS, the kernel's interface for
-/// USB gadget functions implemented in user space.
+/// USB bulk in device mode, through Linux
+/// [FunctionFS](https://docs.kernel.org/usb/functionfs.html).
 ///
-/// Setting up the USB gadget itself (configfs, mounting FunctionFS, writing
-/// the descriptors) is not done here. DJI ships scripts for that with its
-/// onboard computer images. Host mode is not supported; implement
-/// [`UsbBulk`] yourself for it (e.g. with the `rusb` crate).
+/// The USB gadget must already be set up: configured in configfs, with
+/// FunctionFS mounted and the descriptors written. Host mode is not
+/// supported. For it, implement [`UsbBulk`] yourself.
+///
+/// # Examples
+///
+/// ```
+/// use dji_psdk::platform::linux::{FfsChannel, LinuxUsbBulk};
+/// use dji_psdk::platform::{UsbBulkChannelInfo, UsbId};
+///
+/// // The IDs and addresses are those of your gadget's descriptors.
+/// let usb_bulk = LinuxUsbBulk::new(UsbId { vid: 0x1234, pid: 0x5678 }).channel(FfsChannel {
+///     info: UsbBulkChannelInfo { interface: 2, endpoint_in: 0x81, endpoint_out: 0x01 },
+///     write_endpoint: "/dev/usb-ffs/bulk1/ep1".into(),
+///     read_endpoint: "/dev/usb-ffs/bulk1/ep2".into(),
+/// });
+/// ```
 #[derive(Debug, Clone)]
 pub struct LinuxUsbBulk {
     id: UsbId,
@@ -132,7 +145,7 @@ pub struct LinuxUsbBulk {
 }
 
 impl LinuxUsbBulk {
-    /// A gadget that reports itself to the aircraft as `id`.
+    /// Creates a link for a gadget with the USB ID `id`.
     pub fn new(id: UsbId) -> Self {
         Self {
             id,
@@ -140,13 +153,11 @@ impl LinuxUsbBulk {
         }
     }
 
-    /// Adds a channel, in PSDK's channel order (0: video streams,
-    /// 1: perception images and media files, 2: other).
+    /// Adds the next channel, in PSDK's channel order.
     ///
     /// # Panics
     ///
-    /// If more channels are added than PSDK supports
-    /// ([`USB_BULK_CHANNELS`]: 2 before PSDK 3.13.1, 3 after).
+    /// Panics if more than [`USB_BULK_CHANNELS`] channels are added.
     pub fn channel(mut self, channel: FfsChannel) -> Self {
         assert!(
             self.channels.len() < USB_BULK_CHANNELS,

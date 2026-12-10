@@ -1,53 +1,55 @@
 //! Module tokens: the right to use one PSDK module.
 //!
-//! PSDK's modules (`DjiFcSubscription_*`, `DjiWidget_*`, ...) are global:
-//! each exists once per process. This crate hands out one token per module,
-//! and the crates that wrap a module (such as `dji-psdk-telemetry`) take the
-//! token to open it. Tokens cannot be created or copied outside this crate,
-//! so two handles to the same module cannot exist at the same time.
+//! PSDK's modules, such as `DjiFcSubscription_*` and `DjiWidget_*`, exist
+//! once per process. This crate hands out one token per module, and the
+//! crate that wraps a module takes the token to open it. Tokens cannot be
+//! created or copied outside this crate, so there is at most one handle per
+//! module at a time.
 //!
-//! Tokens are named after PSDK's modules; the crates that wrap them choose
-//! their own names (`FcSubscription` is opened by `dji_psdk_telemetry::Telemetry`).
+//! Tokens are named after PSDK's modules. The crates that wrap them choose
+//! their own names: `dji_psdk_telemetry::Telemetry` opens [`FcSubscription`].
 //!
 //! # Where tokens come from
 //!
-//! - **Payload-side modules** (those that provide functions of the payload
-//!   to DJI Pilot) must be set up before PSDK starts. Their tokens exist only
-//!   inside [`PsdkSetup::start_with`](crate::PsdkSetup::start_with) and cannot
+//! - **Payload-side modules** provide functions of the payload to DJI Pilot
+//!   and are set up before PSDK starts. Their tokens exist only inside
+//!   [`PsdkSetup::start_with`](crate::PsdkSetup::start_with) and cannot
 //!   leave it.
-//! - **Consumer modules** (those that use the aircraft's functions) are
+//! - **Consumer modules** use the aircraft's functions. Their tokens are
 //!   fields of [`Psdk`](crate::Psdk), which exists once PSDK has started.
 //!
-//! Tokens for more modules are added as crates for them appear; adding one
+//! Tokens for more modules are added as crates for them appear. Adding one
 //! is not a breaking change.
 //!
 //! # Guarantees, for crates that wrap a module
 //!
 //! While you hold a token:
 //!
-//! - PSDK is initialized (`DjiCore_Init` succeeded). For a consumer
-//!   module's token, PSDK is also started (`DjiCore_ApplicationStart`
-//!   succeeded); for a payload-side module's token, it is not started yet.
+//! - PSDK is initialized: `DjiCore_Init` succeeded.
+//! - For a consumer module's token, PSDK is also started:
+//!   `DjiCore_ApplicationStart` succeeded. For a payload-side module's
+//!   token, it is not started yet.
 //! - No other code holds the same token, so nothing else in the process
 //!   uses that module through a safe API.
 //!
-//! These guarantees are what the `SAFETY` comments of the module's FFI
-//! calls rely on. They do not cover raw [`sys`](crate::sys) calls, which are
-//! `unsafe` for exactly this reason.
+//! The module crate's `unsafe` calls into PSDK can rely on these guarantees.
+//! They do not cover raw [`sys`](crate::sys) calls made elsewhere, which is
+//! why those are `unsafe`.
 //!
 //! # Opening and closing
 //!
-//! The convention for module crates: the handle's constructor takes the
-//! token by value and keeps it. If the module can be closed (PSDK has a
-//! `DeInit` for it), a `close(self)` method closes it and gives the token
-//! back, so the module can be opened again. Otherwise the module stays open
-//! until the process exits.
+//! Module crates follow this convention:
 //!
-//! When opening or closing fails, the token is gone: PSDK's state for the
-//! module is unknown then, and it is not used again in this process. The
-//! same holds if the handle is leaked with [`mem::forget`](core::mem::forget).
-//! Dropping the handle of a module that can be closed closes it without
-//! giving the token back.
+//! - The handle's constructor takes the token by value and keeps it.
+//! - If PSDK can close the module (it has a `DeInit` function), a
+//!   `close(self)` method closes it and returns the token, so the module can
+//!   be opened again. Otherwise the module stays open until the process
+//!   exits.
+//! - Dropping the handle of a module that can be closed closes it, without
+//!   returning the token.
+//! - When opening or closing fails, the token is gone, as PSDK's state of
+//!   the module is unknown. The same holds if the handle is leaked with
+//!   [`mem::forget`](core::mem::forget).
 
 use core::marker::PhantomData;
 
@@ -98,7 +100,7 @@ macro_rules! payload_tokens {
 type Setup<'setup> = PhantomData<fn(&'setup ()) -> &'setup ()>;
 
 consumer_tokens! {
-    /// Telemetry: subscribing to aircraft data.
+    /// Subscribing to aircraft data (telemetry).
     FcSubscription => "DjiFcSubscription";
     /// Flight control.
     FlightController => "DjiFlightController";

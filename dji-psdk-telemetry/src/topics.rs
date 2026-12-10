@@ -1,6 +1,6 @@
 //! The telemetry topics and their data types.
 //!
-//! The table below is generated from the `@datastruct` tags in DJI's
+//! The table below was generated from the `@datastruct` tags in DJI's
 //! headers. The compiler checks that every constant and data type exists in
 //! the bindings of the PSDK version in use, and that every data type can be
 //! read from bytes (`Topic::Data: FromBytes`).
@@ -42,7 +42,7 @@ macro_rules! topics {
     ($( $(#[$cfg:meta])* $name:ident = $id:ident => $data:ident; )*) => {
         $(
             $(#[$cfg])*
-            #[doc = concat!("Topic `", stringify!($id), "`, data [`", stringify!($data), "`](sys::", stringify!($data), ").")]
+            #[doc = concat!("The topic [`", stringify!($id), "`](sys::", stringify!($id), "), with data [`", stringify!($data), "`](sys::", stringify!($data), ").")]
             #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
             pub enum $name {}
 

@@ -281,7 +281,7 @@ mod tests {
     /// Rust code runs, also through cancellation points in it; the task stops
     /// at its next cancellation point in C instead. This is what makes Rust
     /// code on PSDK's tasks sound: a cancel inside it would unwind through
-    /// Rust frames (undefined behaviour; in practice, the test process aborts).
+    /// Rust frames (undefined behavior; in practice, the test process aborts).
     #[test]
     fn cancellation_waits_for_guarded_rust_code() {
         struct Shared {

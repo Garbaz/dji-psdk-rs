@@ -9,22 +9,26 @@ use crate::platform::Platform;
 use crate::sys;
 use crate::{Error, Result, check};
 
-/// Credentials of your app on the [DJI developer site](https://developer.dji.com/user/apps/),
+/// Your app's credentials from the [DJI developer site](https://developer.dji.com/user/apps/),
 /// and the baud rate of the serial link.
+///
+/// The length limits are those of PSDK's fields for the values.
+/// [`PsdkBuilder::init`] returns [`Error::InvalidArgument`] if a value does
+/// not fit.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AppInfo {
-    /// App name; at most 31 bytes.
+    /// The app name, at most 31 bytes.
     pub name: String,
-    /// App ID; at most 16 bytes.
+    /// The app ID, at most 16 bytes.
     pub id: String,
-    /// App key; at most 32 bytes.
+    /// The app key, at most 32 bytes.
     pub key: String,
-    /// App license; at most 512 bytes.
+    /// The app license, at most 512 bytes.
     pub license: String,
-    /// Email address of the developer account; at most 63 bytes.
+    /// The email address of the developer account, at most 63 bytes.
     pub developer_account: String,
-    /// Baud rate of the serial link to the aircraft, as configured for the
-    /// SDK adapter (e.g. in DJI Assistant 2).
+    /// The baud rate of the serial link to the aircraft, at most 7 digits.
+    /// It must match the aircraft's setting.
     pub baud_rate: u32,
 }
 
@@ -42,8 +46,10 @@ impl fmt::Debug for AppInfo {
     }
 }
 
-/// The payload's firmware version as shown in DJI Pilot. Each part is
-/// 0 to 99.
+/// The payload's firmware version, shown in DJI Pilot.
+///
+/// Each part is 0 to 99. [`PsdkBuilder::init`] returns
+/// [`Error::InvalidArgument`] otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FirmwareVersion {
     pub major: u8,
@@ -52,11 +58,11 @@ pub struct FirmwareVersion {
     pub debug: u8,
 }
 
-/// The initialized and started PSDK, holding the [tokens](module) of the
-/// consumer modules.
+/// PSDK after it has started, with the [tokens](module) of the consumer
+/// modules.
 ///
-/// There is one `Psdk` per process. Take a token out of it to open its
-/// module, e.g. with `dji-psdk-telemetry`:
+/// There is at most one `Psdk` per process. Move a token out of it to open
+/// its module, for example with `dji-psdk-telemetry`:
 ///
 /// ```no_run
 /// # fn run(psdk: dji_psdk::Psdk) {
@@ -65,15 +71,15 @@ pub struct FirmwareVersion {
 /// # }
 /// ```
 ///
-/// Tokens are moved out of the struct and can go to other threads. More
-/// fields are added as crates for more modules appear, so the struct cannot
-/// be destructured exhaustively.
+/// Tokens can be sent to other threads. Fields for more modules are added
+/// as crates for them appear.
 ///
-/// There is no way to shut PSDK down. `DjiCore_DeInit` is unreliable (it
-/// crashed until PSDK 3.11.1 and still fails on current versions, see
-/// [dji-sdk/Payload-SDK#482](https://github.com/dji-sdk/Payload-SDK/issues/482)),
-/// and DJI's newer samples simply exit the process. PSDK therefore lives
-/// until the process ends.
+/// PSDK cannot be shut down: it runs until the process exits, because
+/// `DjiCore_DeInit` does not work reliably
+/// ([dji-sdk/Payload-SDK#482](https://github.com/dji-sdk/Payload-SDK/issues/482)).
+// `DjiCore_DeInit` crashed until PSDK 3.11.1 and still fails on later
+// versions (see the issue), and DJI's newer samples exit the process
+// instead, so this crate offers no shutdown.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct Psdk {
@@ -86,8 +92,7 @@ pub struct Psdk {
 /// The [tokens](module) of the payload-side modules, available inside
 /// [`PsdkSetup::start_with`] only.
 ///
-/// More fields are added as crates for more modules appear, so the struct
-/// cannot be destructured exhaustively.
+/// Fields for more modules are added as crates for them appear.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct PayloadModules<'setup> {
@@ -96,8 +101,9 @@ pub struct PayloadModules<'setup> {
 }
 
 impl Psdk {
-    /// Starts configuring PSDK. Nothing happens until
-    /// [`init`](PsdkBuilder::init).
+    /// Returns a builder for PSDK with the given platform and app.
+    ///
+    /// Nothing is registered with PSDK until [`PsdkBuilder::init`].
     pub fn builder(platform: Platform, app: AppInfo) -> PsdkBuilder {
         PsdkBuilder {
             platform,
@@ -109,7 +115,7 @@ impl Psdk {
     }
 }
 
-/// Configuration for [`Psdk`], see [`Psdk::builder`].
+/// A builder for [`Psdk`], created by [`Psdk::builder`].
 #[derive(Debug)]
 #[must_use = "PSDK is not initialized until `init` is called"]
 pub struct PsdkBuilder {
@@ -121,20 +127,21 @@ pub struct PsdkBuilder {
 }
 
 impl PsdkBuilder {
-    /// The payload's firmware version, shown in DJI Pilot.
+    /// Sets the payload's firmware version, shown in DJI Pilot.
     pub fn firmware_version(mut self, version: FirmwareVersion) -> Self {
         self.firmware_version = Some(version);
         self
     }
 
-    /// The payload's serial number, shown in DJI Pilot; at most 32 bytes.
+    /// Sets the payload's serial number, shown in DJI Pilot. At most 32
+    /// bytes.
     pub fn serial_number(mut self, serial_number: impl Into<String>) -> Self {
         self.serial_number = Some(serial_number.into());
         self
     }
 
-    /// An alias shown in DJI Pilot instead of the app name; at most 31
-    /// bytes.
+    /// Sets an alias that DJI Pilot shows instead of the app name. At most
+    /// 31 bytes.
     pub fn alias(mut self, alias: impl Into<String>) -> Self {
         self.alias = Some(alias.into());
         self
@@ -142,17 +149,19 @@ impl PsdkBuilder {
 
     /// Initializes PSDK and connects to the aircraft.
     ///
-    /// Registers the platform, forwards PSDK's log output to the [`log`]
-    /// crate (target `psdk`; your logger filters it like any other target),
-    /// then calls `DjiCore_Init`. That blocks
-    /// until PSDK has identified the aircraft and the SDK adapter, typically
-    /// 2 to 4 seconds.
+    /// Registers the [platform](crate::platform), forwards PSDK's log output
+    /// to the [`log`] crate with the target `psdk`, and calls
+    /// [`sys::DjiCore_Init`]. This blocks until PSDK has identified the
+    /// aircraft.
     ///
-    /// PSDK can be initialized once per process: a second call returns
-    /// [`Error::AlreadyInitialized`], also if the first one failed, because
-    /// PSDK's global state is unknown after a failure. Invalid arguments are
-    /// reported before anything is initialized, without using up that
-    /// attempt.
+    /// # Errors
+    ///
+    /// - [`Error::InvalidArgument`] if a value does not fit PSDK's limits.
+    ///   This is checked first, so `init` can be called again.
+    /// - [`Error::AlreadyInitialized`] if `init` got past that check before
+    ///   in this process, whether it succeeded or not. PSDK's state is
+    ///   unknown after a failure, so it is not initialized again.
+    /// - [`Error::Psdk`] if PSDK fails to initialize.
     #[doc(alias = "DjiCore_Init")]
     pub fn init(self) -> Result<PsdkSetup> {
         let user_info = user_info(&self.app)?;
@@ -183,11 +192,11 @@ impl PsdkBuilder {
     }
 }
 
-/// PSDK between initialization and start.
+/// PSDK after initialization, before it starts.
 ///
-/// Payload-side modules (those that provide functions of the payload to DJI
-/// Pilot) must be set up before PSDK starts; use
-/// [`start_with`](Self::start_with) for them. Without any, call
+/// Payload-side modules, which provide functions of the payload to DJI
+/// Pilot, are set up before PSDK starts, in
+/// [`start_with`](Self::start_with). Without them, call
 /// [`start`](Self::start).
 #[derive(Debug)]
 #[must_use = "PSDK is not started until `start` is called"]
@@ -196,28 +205,32 @@ pub struct PsdkSetup {
 }
 
 impl PsdkSetup {
-    /// Starts PSDK (`DjiCore_ApplicationStart`) without payload-side
-    /// modules.
+    /// Starts PSDK without payload-side modules.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Psdk`] if PSDK fails to start. PSDK cannot be
+    /// started again in this process then.
     #[doc(alias = "DjiCore_ApplicationStart")]
     pub fn start(self) -> Result<Psdk> {
         self.start_with(|_| Ok::<_, Error>(()))
             .map(|(psdk, ())| psdk)
     }
 
-    /// Sets up payload-side modules in `setup`, then starts PSDK
-    /// (`DjiCore_ApplicationStart`).
+    /// Sets up payload-side modules in `setup`, then starts PSDK.
     ///
     /// `setup` gets the [tokens](module) of the payload-side modules. They
     /// cannot leave the closure, so these modules cannot be set up after
     /// PSDK has started. What `setup` returns, typically the handles of the
     /// modules it opened, is returned with the [`Psdk`].
     ///
-    /// If `setup` fails, PSDK is not started and its error is returned. As
-    /// PSDK can be initialized only once, it cannot be started in this
-    /// process after that.
+    /// # Errors
     ///
-    /// The error type is `setup`'s, which must be able to hold this crate's
-    /// errors (the same pattern as e.g. `diesel`'s transactions).
+    /// Returns `setup`'s error if it fails, and [`Error::Psdk`], converted
+    /// into `setup`'s error type, if PSDK fails to start. Either way, PSDK
+    /// cannot be started again in this process.
+    ///
+    /// # Examples
     ///
     /// ```no_run
     /// # fn run(setup: dji_psdk::PsdkSetup) -> dji_psdk::Result<()> {
@@ -230,7 +243,7 @@ impl PsdkSetup {
     /// # Ok(()) }
     /// ```
     ///
-    /// The tokens cannot be smuggled out:
+    /// The tokens cannot leave the closure:
     ///
     /// ```compile_fail
     /// # fn run(setup: dji_psdk::PsdkSetup) -> dji_psdk::Result<()> {
@@ -238,6 +251,8 @@ impl PsdkSetup {
     /// # Ok(()) }
     /// ```
     #[doc(alias = "DjiCore_ApplicationStart")]
+    // The error type is `setup`'s, converted from ours, like diesel's
+    // transactions: a closure that opens modules returns its crates' errors.
     pub fn start_with<R, E>(
         self,
         setup: impl for<'setup> FnOnce(PayloadModules<'setup>) -> core::result::Result<R, E>,

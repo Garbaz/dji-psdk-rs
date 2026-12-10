@@ -1,8 +1,9 @@
 //! Safe Rust API for the DJI Payload SDK, built on [`dji_psdk_sys`].
 //!
-//! This crate is the core: it sets up and starts PSDK. PSDK's modules
-//! (telemetry, cameras, widgets, ...) are wrapped by separate crates, such as
-//! `dji-psdk-telemetry`, which take a [module token](module) from here.
+//! This crate sets up and starts PSDK. PSDK's modules, such as telemetry,
+//! cameras and widgets, are wrapped by separate crates like
+//! `dji-psdk-telemetry`. Each of them takes a [module token](module) from
+//! this crate.
 //!
 //! ```no_run
 //! use dji_psdk::platform::{Platform, linux::LinuxUart};
@@ -28,23 +29,26 @@
 //! - [`platform`]: the OS and hardware functions PSDK needs.
 //! - [`Psdk`]: initializing and starting PSDK, once per process.
 //! - [`module`]: the tokens that module crates take.
-//! - [`ffi`]: for module crates, running Rust code that PSDK calls.
+//! - [`ffi`]: running Rust code that PSDK calls, for module crates.
 //!
-//! Anything not wrapped yet is reachable through the raw bindings in [`sys`].
-//! Data structs are re-exported from there rather than duplicated.
+//! Anything not wrapped yet is available as raw bindings in [`sys`]. The
+//! safe API uses PSDK's data structs from there as they are.
 //!
 //! # Writing a crate for a PSDK module
 //!
-//! A module crate depends on this crate only (not on `dji-psdk-sys`) and
-//! uses [`sys`] for the raw API. Its handle takes the module's token (see
-//! [`module`] for what a token guarantees and the open/close convention),
-//! its callbacks follow the rules in [`ffi`], and its errors wrap [`Error`].
+//! A module crate depends on this crate only, not on `dji-psdk-sys`, and
+//! uses [`sys`] for the raw API. Its handle takes the module's token, as
+//! described in [`module`]. Its callbacks follow the rules in [`ffi`], and
+//! its errors wrap [`Error`].
 //!
-//! The PSDK version is available to the module crate's build script, for
-//! version-gated APIs: this crate sets `DEP_DJI_PSDK_VERSION` (e.g.
-//! `3.18.0`), `DEP_DJI_PSDK_CFGS` (all version cfgs, comma-separated) and
-//! `DEP_DJI_PSDK_ENABLED` (those that apply). `cfg(psdk_3_13)` means
-//! "PSDK 3.13.1 or newer", and so on:
+//! For version-gated APIs, the module crate's build script can read the PSDK
+//! version from three variables that this crate sets:
+//!
+//! - `DEP_DJI_PSDK_VERSION`: the version, such as `3.18.0`.
+//! - `DEP_DJI_PSDK_CFGS`: all version cfgs, comma-separated.
+//! - `DEP_DJI_PSDK_ENABLED`: the version cfgs that apply.
+//!
+//! `cfg(psdk_3_13)` means "PSDK 3.13.1 or newer", and so on:
 //!
 //! ```no_run
 //! // In `fn main` of the module crate's build.rs:
@@ -70,7 +74,7 @@ mod session;
 pub use error::{Error, Result, ReturnCode, check};
 pub use session::{AppInfo, FirmwareVersion, PayloadModules, Psdk, PsdkBuilder, PsdkSetup};
 
-/// Version of the PSDK headers/library this crate was built against.
+/// The PSDK version this crate was built against.
 pub const SDK_VERSION: Version = Version {
     major: sys::DJI_VERSION_MAJOR,
     minor: sys::DJI_VERSION_MINOR,
@@ -78,7 +82,7 @@ pub const SDK_VERSION: Version = Version {
     build: sys::DJI_VERSION_BUILD,
 };
 
-/// PSDK version triple plus DJI's build number.
+/// A PSDK version, with DJI's build number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Version {
     pub major: u32,
