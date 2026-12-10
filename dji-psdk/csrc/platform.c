@@ -567,3 +567,20 @@ void *dji_psdk_rs_test_sleeper_task(void *arg)
     }
     return NULL;
 }
+
+struct dji_psdk_rs_test_call {
+    void (*func)(void *);
+    void *arg;
+};
+
+/* A task body that calls `call->func(call->arg)` (Rust code), then sleeps in
+ * C until cancelled, so tests can cancel it while the Rust code runs. */
+void *dji_psdk_rs_test_call_then_sleep_task(void *call)
+{
+    const struct dji_psdk_rs_test_call *c = call;
+    c->func(c->arg);
+    for (;;) {
+        dji_psdk_rs_task_sleep_ms(10);
+    }
+    return NULL;
+}

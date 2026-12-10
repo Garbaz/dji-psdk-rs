@@ -149,10 +149,12 @@ mod tests {
     //! These call the C functions directly, without registering them.
 
     use core::ptr;
+    use std::sync::Barrier;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
     use std::time::{Duration, Instant};
 
     use super::*;
-    use crate::ffi::code;
+    use crate::ffi::{code, guard};
 
     unsafe extern "C" {
         static dji_psdk_rs_code_success: u64;
@@ -161,6 +163,14 @@ mod tests {
         static dji_psdk_rs_code_invalid_parameter: u64;
         static dji_psdk_rs_code_system_error: u64;
         fn dji_psdk_rs_test_sleeper_task(arg: *mut c_void) -> *mut c_void;
+        fn dji_psdk_rs_test_call_then_sleep_task(call: *mut c_void) -> *mut c_void;
+    }
+
+    /// `struct dji_psdk_rs_test_call` in platform.c.
+    #[repr(C)]
+    struct TestCall {
+        func: unsafe extern "C" fn(*mut c_void),
+        arg: *mut c_void,
     }
 
     /// The return codes hardcoded in platform.c are PSDK's.
@@ -255,17 +265,71 @@ mod tests {
         assert!(thread_names().iter().any(|n| n == "psdk-test-task-"));
 
         assert_eq!(unsafe { dji_psdk_rs_task_destroy(task) }, code::SUCCESS);
+        wait_for_exit("psdk-test-task");
+    }
+
+    /// Waits until no thread's name starts with `prefix`.
+    fn wait_for_exit(prefix: &str) {
         let deadline = Instant::now() + Duration::from_secs(5);
-        while thread_names()
-            .iter()
-            .any(|n| n.starts_with("psdk-test-task"))
-        {
-            assert!(
-                Instant::now() < deadline,
-                "task still running after TaskDestroy"
-            );
+        while thread_names().iter().any(|n| n.starts_with(prefix)) {
+            assert!(Instant::now() < deadline, "{prefix}: task still running");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// `guard` holds off PSDK's TaskDestroy (`pthread_cancel`) while the
+    /// Rust code runs, also through cancellation points in it; the task stops
+    /// at its next cancellation point in C instead. This is what makes Rust
+    /// code on PSDK's tasks sound: a cancel inside it would unwind through
+    /// Rust frames (undefined behaviour; in practice, the test process aborts).
+    #[test]
+    fn cancellation_waits_for_guarded_rust_code() {
+        struct Shared {
+            entered: Barrier,
+            cancelled: Barrier,
+            finished: AtomicBool,
+        }
+        unsafe extern "C" fn body(arg: *mut c_void) {
+            // SAFETY: `arg` is the `Shared` below, which outlives the task.
+            let shared = unsafe { &*arg.cast::<Shared>() };
+            guard("test", || {
+                shared.entered.wait();
+                // Barrier waits and sleeps are cancellation points; the
+                // cancel is pending from here on.
+                shared.cancelled.wait();
+                std::thread::sleep(Duration::from_millis(20));
+                shared.finished.store(true, SeqCst);
+                Ok(())
+            });
+        }
+
+        let shared = Shared {
+            entered: Barrier::new(2),
+            cancelled: Barrier::new(2),
+            finished: AtomicBool::new(false),
+        };
+        let call = TestCall {
+            func: body,
+            arg: (&raw const shared).cast_mut().cast(),
+        };
+        let mut task = ptr::null_mut();
+        unsafe {
+            assert_eq!(
+                dji_psdk_rs_task_create(
+                    c"psdk-test-guard".as_ptr(),
+                    Some(dji_psdk_rs_test_call_then_sleep_task),
+                    0,
+                    (&raw const call).cast_mut().cast(),
+                    &mut task,
+                ),
+                code::SUCCESS
+            );
+        }
+        shared.entered.wait();
+        assert_eq!(unsafe { dji_psdk_rs_task_destroy(task) }, code::SUCCESS);
+        shared.cancelled.wait();
+        wait_for_exit("psdk-test-guard");
+        assert!(shared.finished.load(SeqCst));
     }
 
     /// The UDP functions of platform.c send and receive, and report the
