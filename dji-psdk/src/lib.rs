@@ -34,6 +34,17 @@
 //! Anything not wrapped yet is available as raw bindings in [`sys`]. The
 //! safe API uses PSDK's data structs from there as they are.
 //!
+//! # Building
+//!
+//! The crate links DJI's prebuilt library, which it does not include. The
+//! `download` feature fetches it at build time. Alternatively, `PSDK_ROOT`
+//! points at a checkout of DJI's
+//! [Payload-SDK repository](https://github.com/dji-sdk/Payload-SDK).
+//! `PSDK_VERSION` selects the version to download, and [`SDK_VERSION`] is
+//! the one in use. The
+//! [`dji-psdk-sys` README](https://github.com/Garbaz/dji-psdk-rs/tree/main/dji-psdk-sys)
+//! lists all build options.
+//!
 //! # Writing a crate for a PSDK module
 //!
 //! A module crate depends on this crate only, not on `dji-psdk-sys`, and
