@@ -1,0 +1,55 @@
+name: Generate bindings
+
+# The committed bindings in dji-psdk-sys/bindings/ are produced and checked by
+# this workflow. bindgen's output depends on the libclang version, so the
+# environment is pinned: runner image and libclang major version below. Actions
+# are pinned by commit SHA because this job can push.
+#
+# On a `generate/**` branch, or when run manually on a branch other than `main`,
+# it regenerates the bindings and sdk-checksums.txt and commits any changes back
+# to that branch for review. Everywhere else it fails if the committed files
+# differ from what it generates, so only CI-made bindings can be merged, as in
+# windows-rs.
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main, "generate/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    env:
+      LIBCLANG_PATH: /usr/lib/llvm-21/lib
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+          targets: aarch64-unknown-linux-gnu, armv7-unknown-linux-gnueabihf
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-21-dev
+      - run: dji-psdk-sys/generate-bindings.sh
+      - name: Commit or check changes
+        env:
+          COMMIT: ${{ github.event_name != 'pull_request' && github.ref_name != 'main' }}
+        run: |
+          git add dji-psdk-sys/bindings dji-psdk-sys/sdk-checksums.txt
+          if git diff --cached --quiet; then
+            echo "Bindings are up to date."
+            exit 0
+          fi
+          git diff --cached --stat
+          if [[ "$COMMIT" != true ]]; then
+            echo "::error::The committed bindings differ from CI's. Push the change to a" \
+                 "generate/<name> branch to have CI commit its bindings, as CONTRIBUTING.md describes."
+            exit 1
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Regenerate bindings (libclang 21)"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"

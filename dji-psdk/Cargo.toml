@@ -1,6 +1,6 @@
 [package]
 name = "dji-psdk"
-description = "Rust wrapper for the DJI Payload SDK (PSDK)"
+description = "A safe Rust API for the DJI Payload SDK (PSDK)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,10 @@ license.workspace = true
 repository.workspace = true
 keywords = ["dji", "psdk", "drone", "payload", "uav"]
 categories = ["api-bindings", "aerospace::drones", "aerospace::unmanned-aerial-vehicles"]
-readme = "../README.md"
+readme = "README.md"
+# Relays the PSDK version and its cfgs to module crates (DEP_DJI_PSDK_*, see
+# the crate docs). The crate also links its own C code (csrc/platform.c).
+links = "dji_psdk"
 
 [features]
 # Download libpayloadsdk.a at build time instead of using PSDK_ROOT (see README).
@@ -18,6 +21,25 @@ bindgen = ["dji-psdk-sys/bindgen"]
 
 [dependencies]
 dji-psdk-sys.workspace = true
+# The I2C bus trait, so any embedded-hal implementation can be the bus.
+embedded-hal = "1"
+libc = "0.2"
+log = "0.4"
+thiserror = "2"
+# Default UART implementation. Without the default `libudev` feature: port
+# enumeration is not needed, and libudev would complicate cross-compiling.
+serialport = { version = "4", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
+
+[build-dependencies]
+semver = "1"
+# Compiles csrc/platform.c, the built-in OSAL (see src/platform/mod.rs).
+cc = "1"
 
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu"]
+
+[lints]
+workspace = true

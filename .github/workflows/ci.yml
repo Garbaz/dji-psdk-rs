@@ -61,6 +61,43 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
+  # The unsafe Rust code that PSDK calls (callback slots, the FFI guard, the
+  # platform's hal and file system trampolines, telemetry decoding) under
+  # Miri, which detects undefined behaviour and data races. Code that calls
+  # into C cannot run under Miri and is covered by the other jobs. Miri needs
+  # nightly; the crates themselves do not. The nightly is pinned (as tokio
+  # does) so that a broken nightly cannot fail CI; bump it now and then.
+  miri:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2025-08-20
+          components: miri
+      - uses: Swatinem/rust-cache@v2
+      # The tests of the unsafe code that Miri can run: the trampolines with
+      # their raw-pointer arguments and handles. The file system tests use a
+      # real temporary directory, so isolation is off.
+      - run: cargo miri test -p dji-psdk --lib -- platform::hal platform::fs
+        env:
+          MIRIFLAGS: -Zmiri-disable-isolation
+      - run: cargo miri test -p dji-psdk-telemetry --lib
+
+  # Build-time binding generation still works (any libclang version).
+  bindgen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-dev
+      - run: cargo test --workspace --features dji-psdk/bindgen
+
   # Build for ARM with the cross gcc and run the tests under qemu user-mode emulation.
   cross-test:
     name: test (${{ matrix.target }}, qemu)
@@ -99,7 +136,10 @@ jobs:
     env:
       DOCS_RS: "1"
       PSDK_ROOT: ""
+      RUSTDOCFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo doc --workspace --no-deps
+      # Internal docs follow the same rules, so their links are checked too.
+      - run: cargo doc --workspace --no-deps --document-private-items

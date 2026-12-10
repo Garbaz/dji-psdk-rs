@@ -1,0 +1,16 @@
+//! Turns the PSDK version cfgs that `dji-psdk` relays in `DEP_DJI_PSDK_*`
+//! into cfgs of this crate.
+
+fn main() {
+    let var =
+        |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("dji-psdk should set {name}"));
+    for cfg in var("DEP_DJI_PSDK_CFGS").split(',') {
+        println!("cargo::rustc-check-cfg=cfg({cfg})");
+    }
+    for cfg in var("DEP_DJI_PSDK_ENABLED")
+        .split(',')
+        .filter(|c| !c.is_empty())
+    {
+        println!("cargo::rustc-cfg={cfg}");
+    }
+}

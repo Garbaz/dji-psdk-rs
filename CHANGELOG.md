@@ -6,10 +6,9 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-### Added
+## [0.1.0] - 2026-12-10
 
-- `dji-psdk-sys`: raw bindings for PSDK 3.9.2, 3.13.1, 3.14.1 and 3.18.0 on Linux
-  x86_64, aarch64 and 32-bit ARM. The SDK is taken from `PSDK_ROOT` or downloaded with
-  the `download` feature; bindings can be regenerated with the `bindgen` feature.
-- `dji-psdk`: `Error`/`Result` for PSDK return codes, `SDK_VERSION`, and `psdk_*` cfgs
-  for version-gated APIs.
+Initial release of `dji-psdk-sys`, `dji-psdk` and `dji-psdk-telemetry`.
+
+[Unreleased]: https://github.com/Garbaz/dji-psdk-rs/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Garbaz/dji-psdk-rs/releases/tag/v0.1.0

@@ -18,6 +18,7 @@ include = [
     "/bindings",
     "/libc-stubs",
     "/build.rs",
+    "/zerocopy_derives.rs",
     "/wrapper.h",
     "/sdk-versions.txt",
     "/sdk-checksums.txt",
@@ -33,15 +34,32 @@ doctest = false
 [features]
 # Regenerate the bindings at build time instead of using the committed ones.
 # Needs libclang and PSDK_ROOT (headers).
-bindgen = ["dep:bindgen"]
+bindgen = ["dep:bindgen", "dep:regex", "dep:syn", "dep:prettyplease"]
 # Download libpayloadsdk.a from DJI's GitHub repository at build time when
 # PSDK_ROOT is not set. Version: PSDK_VERSION (default: newest supported).
-download = ["dep:ureq", "dep:sha2"]
+download = ["dep:ureq", "dep:sha2", "dep:base16ct"]
+
+[dependencies]
+# The plain-data structs and unions of the bindings derive zerocopy's
+# FromBytes, Immutable and KnownLayout (see zerocopy_derives.rs).
+zerocopy = { version = "0.8", features = ["derive"] }
 
 [build-dependencies]
+semver = "1"
 bindgen = { version = "0.73", optional = true }
+# Only for regex::escape; bindgen depends on it anyway.
+regex = { version = "1", optional = true }
+# For adding zerocopy derives to bindgen's output (zerocopy_derives.rs) and
+# printing it; bindgen depends on both anyway.
+syn = { version = "3", features = ["full"], optional = true }
+# verbatim: also formats macro arguments (e.g. bindgen's `debug_assert!`s).
+prettyplease = { version = "0.3", features = ["verbatim"], optional = true }
 ureq = { version = "3", optional = true }
 sha2 = { version = "0.11", optional = true }
+base16ct = { version = "1", features = ["alloc"], optional = true }
 
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu"]
+
+[lints]
+workspace = true
