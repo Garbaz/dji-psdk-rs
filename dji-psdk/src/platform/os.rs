@@ -332,22 +332,82 @@ mod tests {
         assert!(shared.finished.load(SeqCst));
     }
 
+    /// A free TCP or UDP port on 127.0.0.1. PSDK's Bind rejects port 0, so
+    /// std picks one.
+    fn free_port(mode: sys::E_DjiSocketMode) -> u32 {
+        let addr = if mode == sys::E_DjiSocketMode_DJI_SOCKET_MODE_TCP {
+            std::net::TcpListener::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+        } else {
+            std::net::UdpSocket::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+        };
+        addr.unwrap().port().into()
+    }
+
+    fn socket(mode: sys::E_DjiSocketMode) -> sys::T_DjiSocketHandle {
+        let mut h = ptr::null_mut();
+        assert_eq!(unsafe { dji_psdk_rs_socket(mode, &mut h) }, code::SUCCESS);
+        h
+    }
+
+    /// The TCP functions of platform.c connect, accept with a new handle for
+    /// the connection and the peer's address in PSDK's IP string buffer, and
+    /// send and receive on it.
+    #[test]
+    fn tcp_loopback() {
+        let tcp = sys::E_DjiSocketMode_DJI_SOCKET_MODE_TCP;
+        let (server, client) = (socket(tcp), socket(tcp));
+        let (ip, port) = (c"127.0.0.1", free_port(tcp));
+        let mut conn = ptr::null_mut();
+        let mut peer_ip = [1 as c_char; sys::DJI_IP_ADDR_STR_SIZE_MAX as usize];
+        let mut peer_port = 0u32;
+        let (mut sent, mut got) = (0u32, 0u32);
+        let mut buf = [0u8; 32];
+        set_ip_buf_size();
+        unsafe {
+            assert_eq!(
+                dji_psdk_rs_socket_bind(server, ip.as_ptr(), port),
+                code::SUCCESS
+            );
+            assert_eq!(dji_psdk_rs_tcp_listen(server), code::SUCCESS);
+            // Completes through the listen backlog, before the accept.
+            assert_eq!(
+                dji_psdk_rs_tcp_connect(client, ip.as_ptr(), port),
+                code::SUCCESS
+            );
+            assert_eq!(
+                dji_psdk_rs_tcp_accept(server, peer_ip.as_mut_ptr(), &mut peer_port, &mut conn),
+                code::SUCCESS
+            );
+            assert_eq!(
+                dji_psdk_rs_tcp_send(client, b"hello".as_ptr(), 5, &mut sent),
+                code::SUCCESS
+            );
+            assert_eq!(
+                dji_psdk_rs_tcp_recv(conn, buf.as_mut_ptr(), 32, &mut got),
+                code::SUCCESS
+            );
+            for h in [conn, client, server] {
+                assert_eq!(dji_psdk_rs_socket_close(h), code::SUCCESS);
+            }
+        }
+        assert_eq!((sent, got), (5, 5));
+        assert_eq!(&buf[..5], b"hello");
+        assert_ne!(peer_port, 0);
+        let peer_ip = unsafe { core::ffi::CStr::from_ptr(peer_ip.as_ptr()) };
+        assert_eq!(peer_ip, c"127.0.0.1");
+    }
+
     /// The UDP functions of platform.c send and receive, and report the
     /// sender's address in PSDK's IP string buffer.
     #[test]
     fn udp_loopback() {
-        let (mut rx, mut tx) = (ptr::null_mut(), ptr::null_mut());
-        let mode = sys::E_DjiSocketMode_DJI_SOCKET_MODE_UDP;
-        unsafe {
-            assert_eq!(dji_psdk_rs_socket(mode, &mut rx), code::SUCCESS);
-            assert_eq!(dji_psdk_rs_socket(mode, &mut tx), code::SUCCESS);
-        }
-        // PSDK's Bind rejects port 0, so pick a free port via std first.
-        let port = std::net::UdpSocket::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let udp = sys::E_DjiSocketMode_DJI_SOCKET_MODE_UDP;
+        let (rx, tx) = (socket(udp), socket(udp));
+        let port = free_port(udp);
         let ip = c"127.0.0.1";
         let msg = b"hello psdk";
         let mut buf = [0u8; 32];
@@ -356,11 +416,11 @@ mod tests {
         set_ip_buf_size();
         unsafe {
             assert_eq!(
-                dji_psdk_rs_socket_bind(rx, ip.as_ptr(), port.into()),
+                dji_psdk_rs_socket_bind(rx, ip.as_ptr(), port),
                 code::SUCCESS
             );
             assert_eq!(
-                dji_psdk_rs_udp_send(tx, ip.as_ptr(), port.into(), msg.as_ptr(), 10, &mut sent),
+                dji_psdk_rs_udp_send(tx, ip.as_ptr(), port, msg.as_ptr(), 10, &mut sent),
                 code::SUCCESS
             );
             assert_eq!(
