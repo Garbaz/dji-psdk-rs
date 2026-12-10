@@ -58,7 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Running it needs an aircraft and an app registered on the
 [DJI developer site](https://developer.dji.com/). A complete program is in
-[`dji-psdk-telemetry/examples`](dji-psdk-telemetry/examples/telemetry.rs).
+[`dji-psdk-telemetry/examples`](https://github.com/Garbaz/dji-psdk-rs/blob/main/dji-psdk-telemetry/examples/telemetry.rs).
 
 ## PSDK versions
 
@@ -97,12 +97,12 @@ CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/Garbaz/dji-psdk-rs/blob/main/LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](https://github.com/Garbaz/dji-psdk-rs/blob/main/LICENSE-MIT))
 
 at your option. The DJI Payload SDK itself is subject to DJI's terms.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion
 in the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above,
-without any additional terms or conditions. [CONTRIBUTING.md](CONTRIBUTING.md) describes how to
+without any additional terms or conditions. [CONTRIBUTING.md](https://github.com/Garbaz/dji-psdk-rs/blob/main/CONTRIBUTING.md) describes how to
 build and test.

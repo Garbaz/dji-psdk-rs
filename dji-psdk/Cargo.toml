@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 keywords = ["dji", "psdk", "drone", "payload", "uav"]
 categories = ["api-bindings", "aerospace::drones", "aerospace::unmanned-aerial-vehicles"]
-readme = "../README.md"
+readme = "README.md"
 # Relays the PSDK version and its cfgs to module crates (DEP_DJI_PSDK_*, see
 # the crate docs). The crate also links its own C code (csrc/platform.c).
 links = "dji_psdk"

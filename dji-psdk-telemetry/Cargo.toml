@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 keywords = ["dji", "psdk", "drone", "telemetry", "uav"]
 categories = ["api-bindings", "aerospace::drones", "aerospace::unmanned-aerial-vehicles"]
-readme = "../README.md"
+readme = "README.md"
 
 [dependencies]
 dji-psdk.workspace = true
