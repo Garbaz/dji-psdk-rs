@@ -61,23 +61,32 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
-  # The Rust code that runs on PSDK's threads (callback slots, the FFI guard,
-  # telemetry decoding) under Miri, which detects undefined behaviour and
-  # data races, with several thread schedules. Code that calls into C cannot
-  # run under Miri and is covered by the other jobs.
+  # The unsafe Rust code that PSDK calls (callback slots, the FFI guard, the
+  # platform's hal and file system trampolines, telemetry decoding) under
+  # Miri, which detects undefined behaviour and data races. Code that calls
+  # into C cannot run under Miri and is covered by the other jobs. Miri needs
+  # nightly; the crates themselves do not. The nightly is pinned (as tokio
+  # does) so that a broken nightly cannot fail CI; bump it now and then.
   miri:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: true
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: nightly-2025-08-20
           components: miri
       - uses: Swatinem/rust-cache@v2
-      - run: cargo miri test -p dji-psdk --lib -- callback ffi
+      # Several thread schedules (seeds) for the concurrent callback tests.
+      - run: cargo miri test -p dji-psdk --lib -- callback ffi platform::hal
         env:
           MIRIFLAGS: -Zmiri-many-seeds=0..8
+      # Touches the real file system (a temporary directory), so isolation is
+      # off, and one seed only, as seeds run concurrently.
+      - run: cargo miri test -p dji-psdk --lib -- platform::fs
+        env:
+          MIRIFLAGS: -Zmiri-disable-isolation
       # All but the topic table test, which reads the bindings file.
       - run: cargo miri test -p dji-psdk-telemetry --lib -- --skip topics::tests
         env:
