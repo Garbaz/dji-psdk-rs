@@ -32,4 +32,6 @@ All notable changes to this project are documented here. The format is based on
 - `dji-psdk`: `platform` module: registers the OS and hardware functions PSDK needs.
   OSAL, file system and sockets are built in (the OSAL and sockets in C, so that PSDK can
   cancel its threads soundly). UART, USB bulk, network and I2C are traits; `platform::linux`
-  has default implementations of UART and USB bulk (device mode) for Linux devices.
+  has default implementations of UART and USB bulk (device mode) for Linux devices. Byte
+  channels are any type readable and writable through `&T` (std `Read`/`Write`, like
+  `&File`); I2C buses are `embedded-hal` 1.0 `I2c` implementations.

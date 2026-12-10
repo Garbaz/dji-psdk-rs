@@ -21,6 +21,8 @@ bindgen = ["dji-psdk-sys/bindgen"]
 
 [dependencies]
 dji-psdk-sys.workspace = true
+# The I2C bus trait, so any embedded-hal implementation can be the bus.
+embedded-hal = "1"
 libc = "0.2"
 log = "0.4"
 thiserror = "2"

@@ -50,7 +50,7 @@ pub mod linux;
 mod os;
 
 pub use hal::{
-    Channel, I2c, I2cBus, I2cConfig, Network, USB_BULK_CHANNELS, Uart, UartNum, UsbBulk,
+    Channel, I2c, I2cConfig, Network, USB_BULK_CHANNELS, Uart, UartNum, UsbBulk,
     UsbBulkChannelInfo, UsbBulkDeviceInfo, UsbId,
 };
 
@@ -162,21 +162,11 @@ mod tests {
     use crate::sys;
 
     struct NoUart;
-    struct NoPort;
-
-    impl Channel for NoPort {
-        fn read(&self, _: &mut [u8]) -> io::Result<usize> {
-            Ok(0)
-        }
-        fn write(&self, buf: &[u8]) -> io::Result<usize> {
-            Ok(buf.len())
-        }
-    }
 
     impl Uart for NoUart {
-        type Port = NoPort;
-        fn open(&self, _: UartNum, _: u32) -> io::Result<NoPort> {
-            Ok(NoPort)
+        type Port = std::fs::File;
+        fn open(&self, _: UartNum, _: u32) -> io::Result<std::fs::File> {
+            Err(io::ErrorKind::Unsupported.into())
         }
     }
 

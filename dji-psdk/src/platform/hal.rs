@@ -5,7 +5,10 @@ use core::ffi::{CStr, c_char, c_void};
 use std::io;
 use std::net::Ipv4Addr;
 use std::sync::OnceLock;
+#[cfg(psdk_3_13)]
+use std::sync::{Mutex, PoisonError};
 
+use self::shared::Shared;
 use super::io_code;
 use crate::ffi::{Code, code, guard};
 use crate::sys;
@@ -20,20 +23,49 @@ pub struct UsbId {
 
 /// An open, bidirectional byte link: a serial port or a USB bulk channel.
 ///
-/// PSDK may read and write from different threads at the same time, hence
-/// `&self` and `Sync`.
-pub trait Channel: Send + Sync + 'static {
-    /// Reads available bytes into `buf`.
-    ///
-    /// `Ok(0)`, [`WouldBlock`](io::ErrorKind::WouldBlock) and
-    /// [`TimedOut`](io::ErrorKind::TimedOut) all mean "no data yet". PSDK
-    /// polls the UART, so a UART read should return promptly when there is
-    /// no data. USB bulk reads may block until data arrives.
-    fn read(&self, buf: &mut [u8]) -> io::Result<usize>;
+/// PSDK may read and write from different threads at the same time, so a
+/// channel is read and written through shared references, like
+/// [`File`](std::fs::File) and [`TcpStream`](std::net::TcpStream) are
+/// (`&File: Read + Write`). This trait is implemented for every such type;
+/// implement [`io::Read`] and [`io::Write`] for `&YourType` to make one.
+///
+/// Reads and writes follow std's contract. PSDK knows only "this many bytes
+/// were transferred", so `Ok(0)`, [`WouldBlock`](io::ErrorKind::WouldBlock),
+/// [`TimedOut`](io::ErrorKind::TimedOut) and
+/// [`Interrupted`](io::ErrorKind::Interrupted) all reach it as 0 bytes.
+/// PSDK polls the UART, so a UART read should return promptly when there is
+/// no data. USB bulk reads may block until data arrives.
+pub trait Channel: shared::Shared + Send + Sync + 'static {}
 
-    /// Writes bytes from `buf` and returns how many were written.
-    /// `WouldBlock` and `TimedOut` count as 0 bytes written.
-    fn write(&self, buf: &[u8]) -> io::Result<usize>;
+impl<T> Channel for T
+where
+    T: Send + Sync + 'static,
+    for<'a> &'a T: io::Read + io::Write,
+{
+}
+
+/// Seals [`Channel`] and gives the trampolines its methods: bounds on
+/// `&Self` are not implied by `T: Channel`, supertrait methods are.
+mod shared {
+    use std::io;
+
+    pub trait Shared {
+        fn read(&self, buf: &mut [u8]) -> io::Result<usize>;
+        fn write(&self, buf: &[u8]) -> io::Result<usize>;
+    }
+
+    impl<T> Shared for T
+    where
+        for<'a> &'a T: io::Read + io::Write,
+    {
+        fn read(&self, buf: &mut [u8]) -> io::Result<usize> {
+            io::Read::read(&mut &*self, buf)
+        }
+
+        fn write(&self, buf: &[u8]) -> io::Result<usize> {
+            io::Write::write(&mut &*self, buf)
+        }
+    }
 }
 
 // ---- UART ------------------------------------------------------------------
@@ -54,6 +86,10 @@ pub trait Uart: Send + Sync + 'static {
     type Port: Channel;
 
     /// Opens `num` with 8N1 framing at `baud_rate`, without flow control.
+    ///
+    /// `baud_rate` is whatever PSDK asks for. DJI documents 115200, 230400,
+    /// 460800, 921600 and 1000000, depending on aircraft and port
+    /// (`E_DjiHalUartNum` in `dji_platform.h`).
     fn open(&self, num: UartNum, baud_rate: u32) -> io::Result<Self::Port>;
 
     /// Whether `num` is connected. A serial port has no general way to tell,
@@ -127,7 +163,9 @@ pub trait Network: Send + Sync + 'static {
 
 // ---- I2C -------------------------------------------------------------------
 
-/// Parameters PSDK opens an I2C bus with.
+/// Parameters PSDK opens an I2C bus with. DJI does not document what they
+/// mean: its Linux samples ignore both, its STM32 sample uses `speed` as the
+/// bus clock in Hz.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct I2cConfig {
     /// `i2cSpeed` as PSDK passes it.
@@ -136,19 +174,17 @@ pub struct I2cConfig {
     pub address: u16,
 }
 
-/// An I2C bus PSDK talks to devices on. Only used from PSDK 3.13.1 on.
+/// The I2C bus PSDK talks to devices on as master. Only used from PSDK
+/// 3.13.1 on.
 pub trait I2c: Send + Sync + 'static {
-    type Bus: I2cBus;
+    /// An open bus, e.g. `linux_embedded_hal::I2cdev`.
+    ///
+    /// Addresses are 7-bit. PSDK passes them as `u16` without saying which
+    /// width it means; all of DJI's sample implementations use 7-bit
+    /// addressing, so the crate does too and refuses addresses above `0x7f`.
+    type Bus: embedded_hal::i2c::I2c + Send + 'static;
 
     fn open(&self, config: I2cConfig) -> io::Result<Self::Bus>;
-}
-
-/// An open I2C bus.
-pub trait I2cBus: Send + Sync + 'static {
-    /// Writes `buf` to the device at `address`; returns the bytes written.
-    fn write(&self, address: u16, buf: &[u8]) -> io::Result<usize>;
-    /// Reads into `buf` from the device at `address`; returns the bytes read.
-    fn read(&self, address: u16, buf: &mut [u8]) -> io::Result<usize>;
 }
 
 // ---- Trampolines -----------------------------------------------------------
@@ -250,6 +286,32 @@ fn uart_num(raw: sys::E_DjiHalUartNum) -> Result<UartNum, Code> {
         sys::E_DjiHalUartNum_DJI_HAL_UART_NUM_1 => Ok(UartNum::Uart1),
         _ => Err(code::INVALID_PARAMETER),
     }
+}
+
+/// PSDK's I2C address as a 7-bit address.
+#[cfg(psdk_3_13)]
+fn seven_bit(address: u16) -> Result<u8, Code> {
+    u8::try_from(address)
+        .ok()
+        .filter(|a| *a <= 0x7f)
+        .ok_or_else(|| {
+            log::warn!("I2C address {address:#x} is not a 7-bit address");
+            code::INVALID_PARAMETER
+        })
+}
+
+/// Error of an I2C transfer as a PSDK code.
+#[cfg(psdk_3_13)]
+fn i2c_code(what: &str, address: u8, err: &impl embedded_hal::i2c::Error) -> Code {
+    log::warn!("{what} at {address:#04x} failed: {err:?}");
+    code::SYSTEM_ERROR
+}
+
+/// Locks an I2C bus, which `embedded_hal` uses through `&mut`.
+#[cfg(psdk_3_13)]
+fn lock<B>(bus: &Mutex<B>) -> std::sync::MutexGuard<'_, B> {
+    // A panic in the bus implementation leaves no state of ours behind.
+    bus.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// # Safety
@@ -541,7 +603,7 @@ unsafe extern "C" fn i2c_init<I: I2c>(
         let bus = load::<I>(&I2C)
             .open(config)
             .map_err(|e| io_code(&format!("opening I2C bus {config:?}"), &e))?;
-        *h = into_handle(bus);
+        *h = into_handle(Mutex::new(bus));
         Ok(())
     })
 }
@@ -549,7 +611,7 @@ unsafe extern "C" fn i2c_init<I: I2c>(
 #[cfg(psdk_3_13)]
 unsafe extern "C" fn i2c_deinit<I: I2c>(h: sys::T_DjiI2cHandle) -> Code {
     // SAFETY: created by `i2c_init`; PSDK closes each handle once.
-    guard("I2cDeInit", || unsafe { release::<I::Bus>(h) })
+    guard("I2cDeInit", || unsafe { release::<Mutex<I::Bus>>(h) })
 }
 
 #[cfg(psdk_3_13)]
@@ -562,12 +624,18 @@ unsafe extern "C" fn i2c_write<I: I2c>(
 ) -> Code {
     guard("I2cWriteData", || {
         // SAFETY: PSDK passes an open handle and valid buffers.
-        let (bus, buf, real_len) =
-            unsafe { (handle::<I::Bus>(h)?, in_buf(buf, len)?, out(real_len)?) };
-        let n = bus
-            .write(address, buf)
-            .map_err(|e| io_code("I2C write", &e))?;
-        *real_len = n.try_into().unwrap_or(u32::MAX);
+        let (bus, buf, real_len) = unsafe {
+            (
+                handle::<Mutex<I::Bus>>(h)?,
+                in_buf(buf, len)?,
+                out(real_len)?,
+            )
+        };
+        let address = seven_bit(address)?;
+        embedded_hal::i2c::I2c::write(&mut *lock(bus), address, buf)
+            .map_err(|e| i2c_code("I2C write", address, &e))?;
+        // embedded-hal transfers all bytes or fails.
+        *real_len = len;
         Ok(())
     })
 }
@@ -582,12 +650,18 @@ unsafe extern "C" fn i2c_read<I: I2c>(
 ) -> Code {
     guard("I2cReadData", || {
         // SAFETY: PSDK passes an open handle and valid buffers.
-        let (bus, buf, real_len) =
-            unsafe { (handle::<I::Bus>(h)?, out_buf(buf, len)?, out(real_len)?) };
-        let n = bus
-            .read(address, buf)
-            .map_err(|e| io_code("I2C read", &e))?;
-        *real_len = n.try_into().unwrap_or(u32::MAX);
+        let (bus, buf, real_len) = unsafe {
+            (
+                handle::<Mutex<I::Bus>>(h)?,
+                out_buf(buf, len)?,
+                out(real_len)?,
+            )
+        };
+        let address = seven_bit(address)?;
+        embedded_hal::i2c::I2c::read(&mut *lock(bus), address, buf)
+            .map_err(|e| i2c_code("I2C read", address, &e))?;
+        // embedded-hal transfers all bytes or fails.
+        *real_len = len;
         Ok(())
     })
 }
@@ -598,6 +672,7 @@ mod tests {
     //! the statics, so they do not interfere with an installed platform.
 
     use core::ptr;
+    use std::io::{Read, Write};
     use std::sync::Mutex;
 
     use super::*;
@@ -605,8 +680,8 @@ mod tests {
     #[derive(Default)]
     struct Loopback(Mutex<Vec<u8>>);
 
-    impl Channel for Loopback {
-        fn read(&self, buf: &mut [u8]) -> io::Result<usize> {
+    impl Read for &Loopback {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
             let mut data = self.0.lock().unwrap();
             if data.is_empty() {
                 return Err(io::ErrorKind::WouldBlock.into());
@@ -616,9 +691,15 @@ mod tests {
             data.drain(..n);
             Ok(n)
         }
-        fn write(&self, buf: &[u8]) -> io::Result<usize> {
+    }
+
+    impl Write for &Loopback {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             self.0.lock().unwrap().extend_from_slice(buf);
             Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
         }
     }
 

@@ -14,8 +14,7 @@ use std::time::Duration;
 use serialport::TTYPort;
 
 use super::{
-    Channel, USB_BULK_CHANNELS, Uart, UartNum, UsbBulk, UsbBulkChannelInfo, UsbBulkDeviceInfo,
-    UsbId,
+    USB_BULK_CHANNELS, Uart, UartNum, UsbBulk, UsbBulkChannelInfo, UsbBulkDeviceInfo, UsbId,
 };
 
 // ---- UART ------------------------------------------------------------------
@@ -90,13 +89,19 @@ impl SerialPort {
     }
 }
 
-impl Channel for SerialPort {
-    fn read(&self, buf: &mut [u8]) -> io::Result<usize> {
+impl Read for &SerialPort {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.port().read(buf)
     }
+}
 
-    fn write(&self, buf: &[u8]) -> io::Result<usize> {
+impl Write for &SerialPort {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.port().write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.port().flush()
     }
 }
 
@@ -202,12 +207,18 @@ pub struct FfsEndpoints {
     read: File,
 }
 
-impl Channel for FfsEndpoints {
-    fn read(&self, buf: &mut [u8]) -> io::Result<usize> {
+impl Read for &FfsEndpoints {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         (&self.read).read(buf)
     }
+}
 
-    fn write(&self, buf: &[u8]) -> io::Result<usize> {
+impl Write for &FfsEndpoints {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         (&self.write).write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        (&self.write).flush()
     }
 }
