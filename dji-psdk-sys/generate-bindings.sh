@@ -10,8 +10,10 @@
 #
 # The committed bindings come from the "Generate bindings" GitHub workflow, which
 # pins libclang 21 (the output depends on the libclang version, e.g. newer
-# versions add doc comments to macros). Locally any libclang works for
-# experiments; select one with LIBCLANG_PATH (Arch: /usr/lib/llvm21/lib).
+# versions add doc comments to macros), and checks the committed files on every
+# pull request. Locally any libclang works for experiments, but CI rejects
+# bindings that differ from its own. Select one with LIBCLANG_PATH
+# (Arch: /usr/lib/llvm21/lib).
 set -euo pipefail
 cd "$(dirname "$0")"
 sdk_cache="$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)/psdk-sdks"
