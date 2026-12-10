@@ -86,10 +86,6 @@ pub trait Uart: Send + Sync + 'static {
     type Port: Channel;
 
     /// Opens `num` with 8N1 framing at `baud_rate`, without flow control.
-    ///
-    /// `baud_rate` is whatever PSDK asks for. DJI documents 115200, 230400,
-    /// 460800, 921600 and 1000000, depending on aircraft and port
-    /// (`E_DjiHalUartNum` in `dji_platform.h`).
     fn open(&self, num: UartNum, baud_rate: u32) -> io::Result<Self::Port>;
 
     /// Whether `num` is connected. A serial port has no general way to tell,
