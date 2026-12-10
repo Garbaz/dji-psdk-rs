@@ -3,7 +3,7 @@
 
 fn main() {
     let var =
-        |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} not set by dji-psdk"));
+        |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("dji-psdk should set {name}"));
     for cfg in var("DEP_DJI_PSDK_CFGS").split(',') {
         println!("cargo::rustc-check-cfg=cfg({cfg})");
     }

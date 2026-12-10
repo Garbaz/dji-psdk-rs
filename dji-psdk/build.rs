@@ -20,16 +20,16 @@ const GATES: &[(&str, Version)] = &[
 ];
 
 fn main() {
-    println!("cargo:rerun-if-changed=csrc/platform.c");
+    println!("cargo::rerun-if-changed=csrc/platform.c");
     cc::Build::new()
         .file("csrc/platform.c")
         .warnings(true)
         .compile("dji_psdk_platform");
 
     let version: Version = std::env::var("DEP_PAYLOADSDK_VERSION")
-        .expect("DEP_PAYLOADSDK_VERSION not set by dji-psdk-sys")
+        .expect("dji-psdk-sys should set DEP_PAYLOADSDK_VERSION")
         .parse()
-        .expect("DEP_PAYLOADSDK_VERSION is a version");
+        .expect("DEP_PAYLOADSDK_VERSION should be a version");
 
     let mut enabled = Vec::new();
     for (cfg, min) in GATES {
@@ -40,8 +40,8 @@ fn main() {
         }
     }
 
-    // Passed on to module crates (as DEP_DJI_PSDK_*, see the crate docs),
-    // which depend on this crate rather than on dji-psdk-sys.
+    // Passed on to module crates as DEP_DJI_PSDK_*, as they depend on this
+    // crate rather than on dji-psdk-sys. The crate docs describe them.
     let all: Vec<&str> = GATES.iter().map(|(cfg, _)| *cfg).collect();
     println!("cargo::metadata=version={version}");
     println!("cargo::metadata=cfgs={}", all.join(","));

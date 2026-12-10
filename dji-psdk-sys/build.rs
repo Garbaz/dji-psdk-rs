@@ -1,19 +1,22 @@
 //! Locates the DJI Payload SDK, picks the bindings matching its version, and
 //! links the prebuilt static `libpayloadsdk.a` for the target.
 //!
-//! Where the SDK comes from (first match wins):
-//! 1. `PSDK_ROOT`: a DJI Payload-SDK checkout (or its `psdk_lib/` directory). The
-//!    version is read from `include/dji_version.h`.
-//! 2. With the `download` feature: `libpayloadsdk.a` is fetched from DJI's GitHub
-//!    repository for `PSDK_VERSION` (default: the first entry of `sdk-versions.txt`)
-//!    and verified against `sdk-checksums.txt`.
-//! 3. On docs.rs: nothing is linked; the newest committed bindings are used.
+//! The SDK comes from the first of these that applies:
 //!
-//! Other environment variables:
-//! - `PSDK_LIB_DIR`: directory containing `libpayloadsdk.a`, overriding the above.
+//! 1. `PSDK_ROOT`, a checkout of DJI's Payload-SDK or its `psdk_lib/`
+//!    directory. The version is read from `include/dji_version.h`.
+//! 2. With the `download` feature, `libpayloadsdk.a` of `PSDK_VERSION` is
+//!    downloaded from DJI's GitHub repository and checked against
+//!    `sdk-checksums.txt`. The default version is the first entry of
+//!    `sdk-versions.txt`.
+//! 3. On docs.rs, nothing is linked, and the newest committed bindings are
+//!    used.
 //!
-//! The bindings come from `bindings/<version>/<pointer width>.rs`, or are generated
-//! into `OUT_DIR` with the `bindgen` feature (needs libclang and `PSDK_ROOT`).
+//! `PSDK_LIB_DIR` overrides the directory with `libpayloadsdk.a`.
+//!
+//! The bindings come from `bindings/<version>/<pointer width>.rs`. With the
+//! `bindgen` feature, they are generated into `OUT_DIR` instead, which needs
+//! libclang and `PSDK_ROOT`.
 
 use std::env;
 use std::fs;
@@ -29,9 +32,9 @@ const LIB_NAME: &str = "payloadsdk";
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-    println!("cargo:rerun-if-changed=sdk-versions.txt");
-    println!("cargo:rerun-if-changed=sdk-checksums.txt");
-    println!("cargo:rerun-if-env-changed=DOCS_RS");
+    println!("cargo::rerun-if-changed=sdk-versions.txt");
+    println!("cargo::rerun-if-changed=sdk-checksums.txt");
+    println!("cargo::rerun-if-env-changed=DOCS_RS");
 
     let versions = read_sdk_versions(&manifest_dir);
 
@@ -70,13 +73,13 @@ fn main() {
     let lib_file = lib_dir.join(format!("lib{LIB_NAME}.a"));
     assert!(lib_file.is_file(), "{} not found", lib_file.display());
 
-    println!("cargo:rustc-link-search=native={}", lib_dir.display());
-    println!("cargo:rustc-link-lib=static={LIB_NAME}");
-    println!("cargo:rerun-if-changed={}", lib_file.display());
+    println!("cargo::rustc-link-search=native={}", lib_dir.display());
+    println!("cargo::rustc-link-lib=static={LIB_NAME}");
+    println!("cargo::rerun-if-changed={}", lib_file.display());
     // `links` metadata for dependents' build scripts (DEP_PAYLOADSDK_*).
-    println!("cargo:lib_dir={}", lib_dir.display());
+    println!("cargo::metadata=lib_dir={}", lib_dir.display());
     if let Some(root) = &psdk_root {
-        println!("cargo:include={}", root.join("include").display());
+        println!("cargo::metadata=include={}", root.join("include").display());
     }
     emit_version(&version);
 
@@ -95,12 +98,15 @@ fn main() {
     emit_bindings(&committed_bindings(&manifest_dir, &version, &versions));
 }
 
+/// A PSDK version that the crate supports, from `sdk-versions.txt`.
 struct SdkVersion {
     version: Version,
+    /// The tag of the version in DJI's repository.
     #[cfg_attr(not(feature = "download"), allow(dead_code))]
     git_tag: String,
 }
 
+/// Returns the supported versions, newest first.
 fn read_sdk_versions(manifest_dir: &Path) -> Vec<SdkVersion> {
     let text = fs::read_to_string(manifest_dir.join("sdk-versions.txt")).unwrap();
     let versions: Vec<_> = data_lines(&text)
@@ -127,7 +133,7 @@ fn data_lines(text: &str) -> impl Iterator<Item = Vec<&str>> {
 /// Reads `DJI_VERSION_MAJOR/MINOR/MODIFY` from `dji_version.h`.
 fn read_header_version(include_dir: &Path) -> Version {
     let header = include_dir.join("dji_version.h");
-    println!("cargo:rerun-if-changed={}", header.display());
+    println!("cargo::rerun-if-changed={}", header.display());
     let text = fs::read_to_string(&header)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", header.display()));
     let define = |name: &str| -> u64 {
@@ -156,16 +162,20 @@ fn env_version() -> Option<Version> {
     )
 }
 
+/// Passes the PSDK version to dependents' build scripts, as
+/// `DEP_PAYLOADSDK_VERSION`, and to this crate's code.
 fn emit_version(version: &Version) {
-    // DEP_PAYLOADSDK_VERSION for dependents (e.g. to enable version-gated APIs).
-    println!("cargo:version={version}");
-    println!("cargo:rustc-env=DJI_PSDK_VERSION={version}");
+    println!("cargo::metadata=version={version}");
+    println!("cargo::rustc-env=DJI_PSDK_VERSION={version}");
 }
 
+/// Passes the path of the bindings to this crate's code.
 fn emit_bindings(path: &Path) {
-    println!("cargo:rustc-env=DJI_PSDK_BINDINGS={}", path.display());
+    println!("cargo::rustc-env=DJI_PSDK_BINDINGS={}", path.display());
 }
 
+/// Returns the path of the committed bindings for `version` and the
+/// target's pointer width.
 #[cfg_attr(feature = "bindgen", allow(dead_code))]
 fn committed_bindings(manifest_dir: &Path, version: &Version, versions: &[SdkVersion]) -> PathBuf {
     let width = env::var("CARGO_CFG_TARGET_POINTER_WIDTH").unwrap();
@@ -181,14 +191,17 @@ fn committed_bindings(manifest_dir: &Path, version: &Version, versions: &[SdkVer
     path
 }
 
+/// Generates the bindings from the headers in `include_dir` and returns
+/// their path.
 #[cfg(feature = "bindgen")]
 fn generate_bindings(manifest_dir: &Path, include_dir: &Path, out_dir: &Path) -> PathBuf {
-    println!("cargo:rerun-if-changed=wrapper.h");
-    println!("cargo:rerun-if-changed=libc-stubs");
-    println!("cargo:rerun-if-env-changed=LIBCLANG_PATH");
+    println!("cargo::rerun-if-changed=wrapper.h");
+    println!("cargo::rerun-if-changed=libc-stubs");
+    println!("cargo::rerun-if-env-changed=LIBCLANG_PATH");
 
-    // The output depends on the libclang version (e.g. newer versions attach doc
-    // comments to macros), so record it; generate-bindings.sh checks it.
+    // The output depends on the libclang version: newer versions attach doc
+    // comments to macros, for example. So the version is recorded, and
+    // generate-bindings.sh checks it.
     let libclang = match bindgen::clang_version().parsed {
         Some((major, minor)) => format!("{major}.{minor}"),
         None => "unknown".to_owned(),
@@ -218,20 +231,23 @@ fn generate_bindings(manifest_dir: &Path, include_dir: &Path, out_dir: &Path) ->
         // Printed with prettyplease below, after adding the derives.
         .formatter(bindgen::Formatter::None)
         .generate()
-        .expect("Unable to generate PSDK bindings");
+        .expect("bindgen should generate the bindings");
 
-    let mut file = syn::parse_file(&bindings.to_string()).expect("bindgen's output parses");
+    let mut file = syn::parse_file(&bindings.to_string()).expect("bindgen's output should parse");
     zerocopy_derives::add_zerocopy_derives(&mut file);
-    // A comment, as syn drops bindgen's own; generate-bindings.sh checks it.
+    // The header comment is written here, as syn drops bindgen's own.
+    // generate-bindings.sh checks it.
     let src = format!(
         "// Generated by bindgen with libclang {libclang}; zerocopy derives added by zerocopy_derives.rs.\n\n{}",
         prettyplease::unparse(&file)
     );
     let path = out_dir.join("bindings.rs");
-    fs::write(&path, src).expect("Couldn't write bindings");
+    fs::write(&path, src).expect("OUT_DIR should be writable");
     path
 }
 
+/// Downloads DJI's library for `PSDK_VERSION`, or reuses an earlier
+/// download, and returns the version and the library's directory.
 #[cfg(feature = "download")]
 fn download_sdk(
     manifest_dir: &Path,
@@ -312,15 +328,17 @@ fn toolchain_dir() -> &'static str {
         ("linux", "gnu", "arm", "eabihf") => "arm-linux-gnueabihf-gcc",
         ("linux", "gnu", "arm", "eabi") => "arm-linux-gnueabi-gcc",
         _ => panic!(
-            "dji-psdk-sys: DJI ships no prebuilt libpayloadsdk.a for target `{}` \
-             (available: x86_64/aarch64/armv7 *-linux-gnu*). Set PSDK_LIB_DIR to override.",
+            "DJI ships no prebuilt libpayloadsdk.a for target `{}`, only for x86_64, \
+             aarch64 and armv7 *-linux-gnu*. Set PSDK_LIB_DIR to use another library.",
             var("TARGET")
         ),
     }
 }
 
+/// Returns the environment variable `key`, treating an empty value as unset,
+/// and rebuilds when it changes.
 fn env_var(key: &str) -> Option<String> {
-    println!("cargo:rerun-if-env-changed={key}");
+    println!("cargo::rerun-if-env-changed={key}");
     env::var(key).ok().filter(|v| !v.is_empty())
 }
 
@@ -328,6 +346,7 @@ fn env_path(key: &str) -> Option<PathBuf> {
     env_var(key).map(PathBuf::from)
 }
 
+/// Returns `p` as an absolute path, or panics with `what` in the message.
 fn canonicalize(p: &Path, what: &str) -> PathBuf {
     p.canonicalize()
         .unwrap_or_else(|e| panic!("PSDK {what} path `{}`: {e}", p.display()))
