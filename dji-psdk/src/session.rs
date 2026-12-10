@@ -120,8 +120,8 @@ impl PsdkBuilder {
     /// Initializes PSDK and connects to the aircraft.
     ///
     /// Registers the platform, forwards PSDK's log output to the [`log`]
-    /// crate (target `psdk`, filtered by [`log::max_level`] at this point,
-    /// so set up your logger first), then calls `DjiCore_Init`. That blocks
+    /// crate (target `psdk`; your logger filters it like any other target),
+    /// then calls `DjiCore_Init`. That blocks
     /// until PSDK has identified the aircraft and the SDK adapter, typically
     /// 2 to 4 seconds.
     ///
@@ -285,7 +285,12 @@ mod logger {
     /// Must be called at most once, before PSDK runs (ensured by the init
     /// flag).
     pub(super) fn install() -> Result<()> {
-        let level = match log::max_level() {
+        // PSDK's own filter is set once, to the most verbose level this
+        // build can log at all (the `log` crate's `max_level_*` and
+        // `release_max_level_*` features). The `log!` call in `console`
+        // applies the runtime level, so a logger set up or changed after
+        // init still gets PSDK's output.
+        let level = match log::STATIC_MAX_LEVEL {
             LevelFilter::Off => return Ok(()),
             LevelFilter::Error => {
                 sys::E_DjiLoggerConsoleLogLevel_DJI_LOGGER_CONSOLE_LOG_LEVEL_ERROR
