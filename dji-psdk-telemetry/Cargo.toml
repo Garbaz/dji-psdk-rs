@@ -1,6 +1,6 @@
 [package]
 name = "dji-psdk-telemetry"
-description = "Aircraft telemetry (data subscription) for the DJI Payload SDK, on dji-psdk"
+description = "Aircraft telemetry for the DJI Payload SDK (PSDK), on dji-psdk"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

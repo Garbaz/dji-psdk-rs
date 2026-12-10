@@ -1,6 +1,6 @@
 [package]
 name = "dji-psdk"
-description = "Rust wrapper for the DJI Payload SDK (PSDK)"
+description = "A safe Rust API for the DJI Payload SDK (PSDK)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

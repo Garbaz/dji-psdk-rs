@@ -420,3 +420,8 @@ mod tests {
         ));
     }
 }
+
+/// Compiles the README's example as a doctest.
+#[cfg(doctest)]
+#[doc = include_str!("../../README.md")]
+struct ReadmeDoctests;

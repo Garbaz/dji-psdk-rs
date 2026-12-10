@@ -2,43 +2,43 @@
 
 [![crates.io](https://img.shields.io/crates/v/dji-psdk-sys.svg)](https://crates.io/crates/dji-psdk-sys)
 [![docs.rs](https://docs.rs/dji-psdk-sys/badge.svg)](https://docs.rs/dji-psdk-sys)
-[![MSRV](https://img.shields.io/badge/MSRV-1.85-blue.svg)](https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/)
 
-Raw FFI bindings to the [DJI Payload SDK](https://github.com/dji-sdk/Payload-SDK) (PSDK),
-generated with [bindgen](https://rust-lang.github.io/rust-bindgen/). For a safe API, use
-[`dji-psdk`](https://crates.io/crates/dji-psdk).
+Raw bindings to the [DJI Payload SDK](https://github.com/dji-sdk/Payload-SDK) (PSDK), generated
+with bindgen. For a safe API, use [`dji-psdk`](https://crates.io/crates/dji-psdk), which
+re-exports these bindings as `dji_psdk::sys`.
 
-Unofficial, not affiliated with DJI. See the
-[repository README](https://github.com/Garbaz/dji-psdk-rs) for supported aircraft and targets.
+This is an unofficial project, not affiliated with DJI.
 
-## SDK
+## Getting the SDK
 
-The crate does not include DJI's SDK. It needs one of:
+The crate does not include DJI's SDK. It needs one of these:
 
-- `PSDK_ROOT`: path to a [Payload-SDK](https://github.com/dji-sdk/Payload-SDK) checkout.
-  The version is read from its headers.
-- The `download` feature: downloads `libpayloadsdk.a` for `PSDK_VERSION` (default: newest)
-  from DJI's GitHub repository and verifies its SHA-256.
+- `PSDK_ROOT`: the path of a checkout of DJI's
+  [Payload-SDK repository](https://github.com/dji-sdk/Payload-SDK), or of its `psdk_lib/`
+  directory. The version is read from its headers.
+- The `download` feature: downloads DJI's prebuilt `libpayloadsdk.a` from that repository and
+  checks its SHA-256. `PSDK_VERSION` selects the version, which is the newest by default.
 
-Supported versions: 3.18.0, 3.14.1, 3.13.1, 3.9.2. The selected
-version is available as `PSDK_VERSION` in Rust and as `DEP_PAYLOADSDK_VERSION` to dependent
-build scripts.
+The supported versions are listed in
+[`sdk-versions.txt`](https://github.com/Garbaz/dji-psdk-rs/blob/main/dji-psdk-sys/sdk-versions.txt).
+The selected version is available as `PSDK_VERSION` in Rust, and as `DEP_PAYLOADSDK_VERSION` to
+the build scripts of dependents.
 
-## Features
+## Build options
 
-- `download`: see above.
-- `bindgen`: generate the bindings at build time instead of using the committed ones.
-  Needs libclang and `PSDK_ROOT`; allows PSDK versions without committed bindings.
-
-## Environment variables
-
-| Variable | Meaning |
+| Environment variable | |
 |---|---|
-| `PSDK_ROOT` | Payload-SDK checkout (or its `psdk_lib/` directory). |
-| `PSDK_VERSION` | Version to download; must match `PSDK_ROOT` if both are set. |
-| `PSDK_LIB_DIR` | Directory containing `libpayloadsdk.a`, overriding both of the above. |
+| `PSDK_ROOT` | A Payload-SDK checkout, or its `psdk_lib/` directory. |
+| `PSDK_VERSION` | The version to download. If `PSDK_ROOT` is set too, they must match. |
+| `PSDK_LIB_DIR` | A directory with `libpayloadsdk.a`, used instead of the one found above. |
+
+| Feature | |
+|---|---|
+| `download` | Downloads the SDK's library, as described above. |
+| `bindgen` | Generates the bindings at build time instead of using the committed ones, for PSDK versions without them. Needs libclang and `PSDK_ROOT`. |
 
 ## License
 
-MIT OR Apache-2.0. The generated bindings contain declarations and documentation from DJI's
-headers, which DJI provides under the MIT license ([LICENSE-DJI](LICENSE-DJI)).
+Licensed under either of Apache License, Version 2.0 or MIT license, at your option. The
+generated bindings contain declarations and documentation from DJI's headers, which DJI
+provides under the MIT license ([LICENSE-DJI](LICENSE-DJI)).
