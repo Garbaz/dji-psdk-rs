@@ -41,8 +41,4 @@ fn main() {
     println!("cargo::metadata=version={version}");
     println!("cargo::metadata=cfgs={}", all.join(","));
     println!("cargo::metadata=enabled={}", enabled.join(","));
-    // For module crates' tests that check their tables against the bindings.
-    let bindings = std::env::var("DEP_PAYLOADSDK_BINDINGS")
-        .expect("DEP_PAYLOADSDK_BINDINGS not set by dji-psdk-sys");
-    println!("cargo::metadata=bindings={bindings}");
 }

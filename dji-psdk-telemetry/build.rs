@@ -13,9 +13,4 @@ fn main() {
     {
         println!("cargo::rustc-cfg={cfg}");
     }
-    // For the test that checks the topic table against the bindings.
-    println!(
-        "cargo::rustc-env=DJI_PSDK_BINDINGS={}",
-        var("DEP_DJI_PSDK_BINDINGS")
-    );
 }

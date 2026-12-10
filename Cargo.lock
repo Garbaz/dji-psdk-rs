@@ -206,7 +206,6 @@ version = "0.1.0"
 dependencies = [
  "dji-psdk",
  "log",
- "syn 3.0.10",
  "thiserror",
 ]
 

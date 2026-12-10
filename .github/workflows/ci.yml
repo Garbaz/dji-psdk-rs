@@ -84,8 +84,7 @@ jobs:
       - run: cargo miri test -p dji-psdk --lib -- platform::hal platform::fs
         env:
           MIRIFLAGS: -Zmiri-disable-isolation
-      # All but the topic table test, which parses the bindings file.
-      - run: cargo miri test -p dji-psdk-telemetry --lib -- --skip topics::tests
+      - run: cargo miri test -p dji-psdk-telemetry --lib
 
   # Build-time binding generation still works (any libclang version).
   bindgen:

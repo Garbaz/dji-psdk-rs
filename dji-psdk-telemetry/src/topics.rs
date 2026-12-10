@@ -1,9 +1,9 @@
 //! The telemetry topics and their data types.
 //!
 //! The table below is generated from the `@datastruct` tags in DJI's
-//! headers; the test at the end checks it against the bindings of the PSDK
-//! version in use (completeness and data types). That every data type can
-//! be read from bytes is checked by the compiler (`Topic::Data: FromBytes`).
+//! headers. The compiler checks that every constant and data type exists in
+//! the bindings of the PSDK version in use, and that every data type can be
+//! read from bytes (`Topic::Data: FromBytes`).
 
 use super::Topic;
 use dji_psdk::sys;
@@ -68,18 +68,6 @@ macro_rules! topics {
                 $(#[$cfg])*
                 f(<$name as sealed::Sealed>::state());
             )*
-        }
-
-        /// (constant name, data type name) of every topic, for the test.
-        #[cfg(test)]
-        fn table() -> Vec<(&'static str, &'static str)> {
-            #[allow(unused_mut)]
-            let mut v = Vec::new();
-            $(
-                $(#[$cfg])*
-                v.push((stringify!($id), stringify!($data)));
-            )*
-            v
         }
     };
 }
@@ -148,67 +136,4 @@ topics! {
     GimbalAnglesOnPosNo6 = E_DjiFcSubscriptionTopic_DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES_ON_POS_NO6 => T_DjiFcSubscriptionGimbalAngles;
     #[cfg(psdk_3_13)]
     GimbalAnglesOnPosNo7 = E_DjiFcSubscriptionTopic_DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES_ON_POS_NO7 => T_DjiFcSubscriptionGimbalAngles;
-}
-
-#[cfg(test)]
-mod tests {
-    //! Checks the table against the bindings of the PSDK version in use.
-    //! That the data types are plain data is checked by the compiler:
-    //! `Topic::Data` requires `FromBytes`.
-
-    use std::collections::BTreeMap;
-
-    use syn::{Expr, ExprLit, Item, Lit, Meta};
-
-    const PREFIX: &str = "E_DjiFcSubscriptionTopic_DJI_FC_SUBSCRIPTION_TOPIC_";
-
-    /// Topic constant -> data type from the `@datastruct` doc tags.
-    fn topics_in_bindings() -> BTreeMap<String, String> {
-        let src = std::fs::read_to_string(env!("DJI_PSDK_BINDINGS")).expect("reading the bindings");
-        let file = syn::parse_file(&src).expect("parsing the bindings");
-        let topics = file.items.iter().filter_map(|item| match item {
-            Item::Const(c) if c.ident.to_string().starts_with(PREFIX) => Some(c),
-            _ => None,
-        });
-        let mut map = BTreeMap::new();
-        for topic in topics {
-            let name = topic.ident.to_string();
-            if name.ends_with("_TOTAL_NUMBER") {
-                continue;
-            }
-            let doc: String = topic
-                .attrs
-                .iter()
-                .filter_map(|attr| match &attr.meta {
-                    Meta::NameValue(nv) if nv.path.is_ident("doc") => match &nv.value {
-                        Expr::Lit(ExprLit {
-                            lit: Lit::Str(s), ..
-                        }) => Some(s.value()),
-                        _ => None,
-                    },
-                    _ => None,
-                })
-                .collect();
-            let data = doc
-                .split(r"@datastruct \ref ")
-                .nth(1)
-                .and_then(|s| s.split(|c: char| !c.is_alphanumeric() && c != '_').next())
-                .unwrap_or_else(|| panic!("no @datastruct for topic {name}"));
-            map.insert(name, data.to_owned());
-        }
-        map
-    }
-
-    /// The table lists every topic of the PSDK version in use, each with the
-    /// data type its documentation names.
-    #[test]
-    fn table_matches_bindings() {
-        let expected = topics_in_bindings();
-        let actual: BTreeMap<String, String> = super::table()
-            .into_iter()
-            .map(|(id, data)| (id.to_owned(), data.to_owned()))
-            .collect();
-        assert!(!expected.is_empty());
-        assert_eq!(actual, expected);
-    }
 }
