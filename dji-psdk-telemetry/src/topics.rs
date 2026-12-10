@@ -2,8 +2,8 @@
 //!
 //! The table below is generated from the `@datastruct` tags in DJI's
 //! headers; the test at the end checks it against the bindings of the PSDK
-//! version in use (completeness, data types, and that every data type is
-//! plain data, which reading it from bytes relies on).
+//! version in use (completeness and data types). That every data type can
+//! be read from bytes is checked by the compiler (`Topic::Data: FromBytes`).
 
 use super::Topic;
 use dji_psdk::sys;
@@ -154,7 +154,8 @@ topics! {
 mod tests {
     //! Checks the table against the bindings of the PSDK version in use.
     //! The bindings are parsed as text, which is enough for bindgen's
-    //! regular output.
+    //! regular output. That the data types are plain data is checked by the
+    //! compiler: `Topic::Data` requires `FromBytes`.
 
     use std::collections::BTreeMap;
 
@@ -203,88 +204,5 @@ mod tests {
             .collect();
         assert!(!expected.is_empty());
         assert_eq!(actual, expected);
-    }
-
-    /// The field types of `pub struct NAME { ... }` or `pub union NAME
-    /// { ... }`, or the target of `pub type NAME = ...;`.
-    enum Def<'a> {
-        Fields(Vec<&'a str>),
-        Alias(&'a str),
-    }
-
-    fn definition<'a>(src: &'a str, name: &str) -> Option<Def<'a>> {
-        let alias = format!("pub type {name} = ");
-        let heads = [
-            format!("pub struct {name} {{"),
-            format!("pub union {name} {{"),
-        ];
-        let mut lines = src.lines();
-        while let Some(line) = lines.next() {
-            if let Some(target) = line.strip_prefix(&alias) {
-                return Some(Def::Alias(target.trim_end_matches(';')));
-            }
-            if heads.iter().any(|h| line == h) {
-                let fields = lines
-                    .by_ref()
-                    .take_while(|l| *l != "}")
-                    .filter_map(|l| l.trim().strip_prefix("pub "))
-                    .map(|f| f.split_once(": ").unwrap().1.trim_end_matches(','))
-                    .collect();
-                return Some(Def::Fields(fields));
-            }
-        }
-        None
-    }
-
-    /// Whether every bit pattern is a valid value of `ty`. A struct or union
-    /// is if all its fields are (a union has no validity requirement of its
-    /// own).
-    fn is_plain_data(src: &str, ty: &str) -> bool {
-        const PRIMITIVES: &[&str] = &[
-            "u8",
-            "u16",
-            "u32",
-            "u64",
-            "i8",
-            "i16",
-            "i32",
-            "i64",
-            "f32",
-            "f64",
-            "::std::os::raw::c_char",
-            "::std::os::raw::c_uint",
-            "::std::os::raw::c_int",
-            "::std::os::raw::c_ushort",
-            "::std::os::raw::c_uchar",
-        ];
-        let ty = ty.trim();
-        if PRIMITIVES.contains(&ty) {
-            return true;
-        }
-        // Bitfields are stored as byte arrays.
-        if ty.starts_with("__BindgenBitfieldUnit<[u8; ") {
-            return true;
-        }
-        if let Some(inner) = ty.strip_prefix('[') {
-            let elem = inner.rsplit_once(';').unwrap().0;
-            return is_plain_data(src, elem);
-        }
-        match definition(src, ty) {
-            Some(Def::Alias(target)) => is_plain_data(src, target),
-            Some(Def::Fields(fields)) => fields.iter().all(|f| is_plain_data(src, f)),
-            None => false,
-        }
-    }
-
-    #[test]
-    fn data_types_are_plain_data() {
-        let src = bindings();
-        for (id, data) in super::table() {
-            assert!(
-                is_plain_data(&src, data),
-                "{data} (topic {id}) is not plain data"
-            );
-        }
-        assert!(!is_plain_data(&src, "bool"));
     }
 }

@@ -6,6 +6,11 @@
 //! for documentation of the C API.
 //!
 //! The PSDK version these bindings were selected for is [`PSDK_VERSION`].
+//!
+//! Structs and unions that are plain data (every bit pattern is a valid
+//! value) implement [`zerocopy::FromBytes`], so safe code can read them from
+//! bytes, e.g. data PSDK passes to a callback. `zerocopy` is re-exported for
+//! naming those traits.
 
 #![allow(non_upper_case_globals, non_camel_case_types, non_snake_case)]
 #![allow(clippy::all, rustdoc::all)]
@@ -13,6 +18,8 @@
 // regardless of the configured rust_target, so older toolchains such as our
 // MSRV would warn about it as an unknown lint.
 #![allow(unknown_lints)]
+
+pub use zerocopy;
 
 include!(env!("DJI_PSDK_BINDINGS"));
 

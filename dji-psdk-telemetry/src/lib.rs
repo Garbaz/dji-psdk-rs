@@ -47,6 +47,7 @@ use std::sync::Arc;
 use dji_psdk::ffi::{Code, guard};
 use dji_psdk::module::FcSubscription;
 use dji_psdk::{check, sys};
+use sys::zerocopy::{FromBytes, FromZeros, KnownLayout};
 
 /// The topic types.
 pub mod topic {
@@ -72,7 +73,7 @@ pub enum Error {
 /// A telemetry topic. Implemented by the types in [`topic`] only.
 pub trait Topic: topics::sealed::Sealed + 'static {
     /// The topic's data, a plain-data struct from [`sys`].
-    type Data: Copy + Send + 'static;
+    type Data: FromBytes + KnownLayout + Copy + Send + 'static;
 }
 
 /// When the aircraft sent a value (`T_DjiDataTimestamp`: milliseconds and
@@ -194,16 +195,12 @@ impl Telemetry {
         frequency: Frequency,
         callback: impl Fn(&T::Data, Timestamp) + Send + Sync + 'static,
     ) -> Result<()> {
+        // `read_from_bytes` copies, so PSDK's buffer may have any alignment.
         let raw: Arc<RawCallback> =
             Arc::new(
-                move |bytes: &[u8], timestamp| match decode::<T::Data>(bytes) {
-                    Some(data) => callback(&data, timestamp),
-                    None => log::warn!(
-                        "telemetry topic {}: got {} bytes, expected {}",
-                        T::NAME,
-                        bytes.len(),
-                        core::mem::size_of::<T::Data>()
-                    ),
+                move |bytes: &[u8], timestamp| match T::Data::read_from_bytes(bytes) {
+                    Ok(data) => callback(&data, timestamp),
+                    Err(e) => log::warn!("telemetry topic {}: {e}", T::NAME),
                 },
             );
         self.subscribe_inner::<T>(frequency, Some(raw))
@@ -257,21 +254,20 @@ impl Telemetry {
     #[doc(alias = "DjiFcSubscription_GetLatestValueOfTopic")]
     pub fn latest<T: Topic>(&self) -> Result<(T::Data, Timestamp)> {
         let size = u16::try_from(core::mem::size_of::<T::Data>()).expect("topic data fits u16");
-        let mut data = core::mem::MaybeUninit::<T::Data>::zeroed();
+        let mut data = T::Data::new_zeroed();
         let mut timestamp = Timestamp::default();
         // SAFETY: the buffer is `size` bytes; PSDK fails rather than write a
         // different size.
         check(unsafe {
             sys::DjiFcSubscription_GetLatestValueOfTopic(
                 T::ID,
-                data.as_mut_ptr().cast(),
+                (&raw mut data).cast(),
                 size,
                 &mut timestamp,
             )
         })?;
-        // SAFETY: zeroed is a valid value of the plain-data type, and PSDK
-        // wrote either nothing or a whole value.
-        Ok((unsafe { data.assume_init() }, timestamp))
+        // PSDK wrote nothing or a whole value; both are valid `FromBytes`.
+        Ok((data, timestamp))
     }
 }
 
@@ -299,16 +295,6 @@ fn deinit() -> Result<()> {
     Ok(result?)
 }
 
-/// Reads a `D` from exactly `size_of::<D>()` bytes.
-fn decode<D: Copy>(bytes: &[u8]) -> Option<D> {
-    (bytes.len() == core::mem::size_of::<D>()).then(|| {
-        // SAFETY: `D` is a topic data type, which is plain data (any bit
-        // pattern is valid; checked by the tests in `topics`), and `bytes`
-        // has its size. `read_unaligned` copes with any alignment.
-        unsafe { bytes.as_ptr().cast::<D>().read_unaligned() }
-    })
-}
-
 unsafe extern "C" fn trampoline<T: Topic>(
     data: *const u8,
     size: u16,
@@ -333,23 +319,13 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn decode_checks_the_size() {
-        let q = decode::<sys::T_DjiFcSubscriptionQuaternion>(&[0u8; 16]).unwrap();
-        assert_eq!({ q.q0 }, 0.0);
-        assert!(decode::<sys::T_DjiFcSubscriptionQuaternion>(&[0u8; 15]).is_none());
-        // Unaligned input.
-        let bytes = [0u8; 17];
-        assert!(decode::<sys::T_DjiFcSubscriptionQuaternion>(&bytes[1..]).is_some());
-    }
-
     /// Calls the trampoline the way PSDK would, without PSDK.
     #[test]
     fn trampoline_decodes_and_calls_the_callback() {
         type T = topic::Quaternion;
         static GOT: Mutex<Vec<(f32, u32)>> = Mutex::new(Vec::new());
         let raw: Arc<RawCallback> = Arc::new(|bytes, ts| {
-            let q = decode::<sys::T_DjiFcSubscriptionQuaternion>(bytes).unwrap();
+            let q = sys::T_DjiFcSubscriptionQuaternion::read_from_bytes(bytes).unwrap();
             GOT.lock().unwrap().push(({ q.q1 }, ts.millisecond));
         });
         <T as topics::sealed::Sealed>::state().callback.set(raw);

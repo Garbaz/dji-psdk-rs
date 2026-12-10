@@ -19,6 +19,9 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "bindgen")]
+mod zerocopy_derives;
+
 const LIB_NAME: &str = "payloadsdk";
 
 fn main() {
@@ -206,9 +209,8 @@ fn generate_bindings(manifest_dir: &Path, include_dir: &Path, out_dir: &Path) ->
         .expect("Unable to generate PSDK bindings");
 
     let path = out_dir.join("bindings.rs");
-    bindings
-        .write_to_file(&path)
-        .expect("Couldn't write bindings");
+    let src = zerocopy_derives::add_zerocopy_derives(&bindings.to_string());
+    fs::write(&path, src).expect("Couldn't write bindings");
     path
 }
 

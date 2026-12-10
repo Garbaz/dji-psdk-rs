@@ -4,6 +4,7 @@
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct __BindgenBitfieldUnit<Storage> {
     storage: Storage,
 }
@@ -2578,6 +2579,7 @@ pub type E_DjiCameraMediaFileType = ::std::os::raw::c_uint;
 #[doc = " @brief Camera optical zoom specifies."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraOpticalZoomSpec {
     #[doc = "< The maximum focal length of the lens, unit: 0.1mm."]
     pub maxFocalLength: u16,
@@ -2705,6 +2707,7 @@ pub type E_DjiSdkDeviceType = ::std::os::raw::c_uint;
 #[doc = " @brief Camera focus target point when in focus mode."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraPointInScreen {
     #[doc = "< Specifies the horizontal coordinate within the zone. Range: 0 to 1.\nThe point [0.0, 0.0] represents the top-left corner of the screen."]
     pub focusX: dji_f32_t,
@@ -2725,6 +2728,7 @@ const _: () = {
 #[doc = " @brief Camera time interval settings for interval shoot-photo mode."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraPhotoTimeIntervalSettings {
     #[doc = "< Specifies the total capture count of interval settings.\n                             0: reserved, 1-254: specific number, 255: continuous capture until stopped."]
     pub captureCount: u8,
@@ -2821,6 +2825,7 @@ const _: () = {
 #[doc = " @brief Represents a vector using int32 coordinates."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct Vector3d {
     #[doc = "< X-coordinate of the vector."]
     pub x: i32,
@@ -2842,6 +2847,7 @@ pub type T_DjiVector3d = Vector3d;
 #[doc = " @brief Represents a vector using floating-point coordinates."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct Vector3f {
     #[doc = "< X-coordinate of the vector."]
     pub x: dji_f32_t,
@@ -2863,6 +2869,7 @@ pub type T_DjiVector3f = Vector3f;
 #[doc = " @brief Represents an attitude using int32 values for pitch, roll, and yaw."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiAttitude3d {
     #[doc = "< Pitch angle in degrees."]
     pub pitch: i32,
@@ -2885,6 +2892,7 @@ const _: () = {
 #[doc = " @brief Represents an attitude using floating-point values for pitch, roll, and yaw."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiAttitude3f {
     #[doc = "< Pitch angle in degrees."]
     pub pitch: dji_f32_t,
@@ -2907,6 +2915,7 @@ const _: () = {
 #[doc = " @brief Represents a quaternion, when converted to a rotation matrix or Euler angles."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiQuaternion4f {
     #[doc = "< Quaternion component w."]
     pub q0: dji_f32_t,
@@ -2933,6 +2942,7 @@ const _: () = {
 #[doc = " @brief Timestamp data structure."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiDataTimestamp {
     pub millisecond: u32,
     pub microsecond: u32,
@@ -2949,6 +2959,7 @@ const _: () = {
 #[doc = " @brief The firmware version of payload.\n @note The firmware version is displayed as AA.BB.CC.DD where AA is majorVersion,\n BB is minorVersion, CC is modifyVersion, and DD is debugVersion."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFirmwareVersion {
     #[doc = "< Major version number, ranging from 0 to 99."]
     pub majorVersion: u8,
@@ -2983,6 +2994,7 @@ pub type DjiReceiveDataOfTopicCallback = ::std::option::Option<
 #[doc = " @brief Information related to mobile APP."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiMobileAppInfo {
     #[doc = "< Mobile APP system language"]
     pub appLanguage: E_DjiMobileAppLanguage,
@@ -3010,6 +3022,7 @@ impl Default for T_DjiMobileAppInfo {
 #[doc = " @brief Basic information about the aircraft system, mainly including some constant parameters information."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiAircraftInfoBaseInfo {
     #[doc = "< Aircraft series."]
     pub aircraftSeries: E_DjiAircraftSeries,
@@ -3051,6 +3064,7 @@ impl Default for T_DjiAircraftInfoBaseInfo {
 #[doc = " @brief Aircraft version information."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiAircraftVersion {
     pub debugVersion: u8,
     pub modifyVersion: u8,
@@ -3649,6 +3663,7 @@ pub const E_DjiCameraManagerPhotoRatio_DJI_CAMERA_MANAGER_PHOTO_RATIO_5X4:
 pub type E_DjiCameraManagerPhotoRatio = ::std::os::raw::c_uint;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerFirmwareVersion {
     pub firmware_version: [u8; 4usize],
 }
@@ -3667,6 +3682,7 @@ pub type T_DjiCameraManagerTapZoomPosData = T_DjiCameraPointInScreen;
 pub type T_DjiCameraManagerFocusPosData = T_DjiCameraPointInScreen;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerOpticalZoomParam {
     pub currentOpticalZoomFactor: dji_f32_t,
     pub maxOpticalZoomFactor: dji_f32_t,
@@ -3686,6 +3702,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerFileCreateTime {
     pub second: u8,
     pub minute: u8,
@@ -3715,17 +3732,20 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerFileAttributeData {
     pub __bindgen_anon_1: T_DjiCameraManagerFileAttributeData__bindgen_ty_1,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union T_DjiCameraManagerFileAttributeData__bindgen_ty_1 {
     pub photoAttribute: T_DjiCameraManagerFileAttributeData__bindgen_ty_1__bindgen_ty_1,
     pub videoAttribute: T_DjiCameraManagerFileAttributeData__bindgen_ty_1__bindgen_ty_2,
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerFileAttributeData__bindgen_ty_1__bindgen_ty_1 {
     pub _bindgen_align: [u32; 0],
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
@@ -3878,6 +3898,7 @@ impl T_DjiCameraManagerFileAttributeData__bindgen_ty_1__bindgen_ty_1 {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerFileAttributeData__bindgen_ty_1__bindgen_ty_2 {
     pub _bindgen_align: [u32; 0],
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
@@ -4114,6 +4135,7 @@ impl Default for T_DjiCameraManagerFileAttributeData {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerSubFileListInfo {
     pub fileName: [::std::os::raw::c_char; 256usize],
     pub filePath: [::std::os::raw::c_char; 256usize],
@@ -4228,6 +4250,7 @@ impl Default for T_DjiCameraManagerFileList {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerSliceConfig {
     pub sliceStartIndex: u16,
     pub countPerSlice: E_DjiCameraManagerFileListCountPerSlice,
@@ -4346,6 +4369,7 @@ pub type E_DjiCameraManagerSdCardEncryptionSubcmd = ::std::os::raw::c_uint;
 #[doc = " @brief: when the remote control is in split-screen mode, the coordinate range of the x-axis is 0-0.5."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerPointThermometryCoordinate {
     pub pointX: dji_f32_t,
     #[doc = " x-coordinate of point thermometry, range: 0-1"]
@@ -4364,6 +4388,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerAreaThermometryCoordinate {
     pub areaTempLtX: dji_f32_t,
     #[doc = " x-coordinate of the upper left corner of the area thermometry, range: 0-1"]
@@ -4392,6 +4417,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerPointThermometryData {
     pub pointX: dji_f32_t,
     #[doc = " x-coordinate of point thermometry, range: 0-1"]
@@ -4414,6 +4440,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerAreaThermometryData {
     pub areaTempLtX: dji_f32_t,
     #[doc = " x_coordinate of the upper left corner of the current thermometry area"]
@@ -4476,6 +4503,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiDownloadFilePacketInfo {
     pub downloadFileEvent: E_DjiDownloadFileEvent,
     pub fileType: u8,
@@ -4552,6 +4580,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerStreamList {
     pub size: u32,
     pub streamSource: [E_DjiCameraManagerStreamSource; 4usize],
@@ -4581,6 +4610,7 @@ impl Default for T_DjiCameraManagerStreamList {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerVideoFormat {
     pub videoResolution: E_DjiCameraManagerVideoResolution,
     pub videoFrameRate: E_DjiCameraManagerVideoFrameRate,
@@ -4607,6 +4637,7 @@ impl Default for T_DjiCameraManagerVideoFormat {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerRangeList {
     pub size: u8,
     pub __bindgen_anon_1: T_DjiCameraManagerRangeList__bindgen_ty_1,
@@ -4615,6 +4646,7 @@ pub struct T_DjiCameraManagerRangeList {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union T_DjiCameraManagerRangeList__bindgen_ty_1 {
     pub photoStorageFormat: [E_DjiCameraManagerPhotoStorageFormat; 16usize],
     pub videoStorageFormat: [E_DjiCameraManagerVideoStorageFormat; 16usize],
@@ -4686,6 +4718,7 @@ impl Default for T_DjiCameraManagerRangeList {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerIrTempMeterRange {
     pub lowGainTempMin: f64,
     pub lowGainTempMax: f64,
@@ -4709,6 +4742,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerStorageInfo {
     pub totalCapacity: u32,
     pub remainCapacity: u32,
@@ -4726,6 +4760,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerPointCloudHeader {
     pub flag: u32,
     pub seqNum: u32,
@@ -4749,6 +4784,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerPointXYZRGBInfo {
     pub x: dji_f32_t,
     pub y: dji_f32_t,
@@ -4781,6 +4817,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraManagerColorPointCloud {
     pub pointCloudHeader: T_DjiCameraManagerPointCloudHeader,
     pub crc_header: u32,
@@ -4804,6 +4841,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraCurrentCameraStatus {
     #[doc = "< refer to E_DjiCameraManagerWorkMode."]
     pub work_mode: u8,
@@ -4879,6 +4917,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiTime {
     pub year: u16,
     pub month: u8,
@@ -4931,6 +4970,7 @@ impl Default for T_DjiFileInfo {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiHalUartDeviceInfo {
     pub pid: u16,
     pub vid: u16,
@@ -5003,6 +5043,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiHalUsbBulkChannelInfo {
     pub interfaceNum: u16,
     pub endPointIn: u16,
@@ -5044,6 +5085,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiHalUsbBulkDeviceInfo {
     pub pid: u16,
     pub vid: u16,
@@ -5064,11 +5106,13 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiHalNetworkDeviceInfo {
     pub usbNetAdapter: T_DjiHalNetworkDeviceInfo__bindgen_ty_1,
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiHalNetworkDeviceInfo__bindgen_ty_1 {
     pub vid: u16,
     pub pid: u16,
@@ -5095,6 +5139,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiHalI2cConfig {
     pub i2cSpeed: u32,
     pub devAddress: u16,
@@ -5514,6 +5559,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiUserInfo {
     #[doc = "< Specifies DJI SDK app name. This info can be obtained by logging in to the\ndeveloper website https://developer.dji.com/user/apps/#all. End with '\\0'."]
     pub appName: [::std::os::raw::c_char; 32usize],
@@ -6218,6 +6264,7 @@ pub type E_DJIFcSubscriptionAuthorityChangeReason = ::std::os::raw::c_uint;
 #[doc = " @brief Quaternion topic data structure."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct Quaternion {
     #[doc = "< w, rad (when converted to a rotation matrix or Euler angles)."]
     pub q0: dji_f32_t,
@@ -6248,6 +6295,7 @@ pub type T_DjiFcSubscriptionAccelerationRaw = T_DjiVector3f;
 #[doc = " @brief DJI_FC_SUBSCRIPTION_TOPIC_VELOCITY topic data structure."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct Velocity {
     #[doc = " Velocity of aircraft."]
     pub data: T_DjiVector3f,
@@ -6364,6 +6412,7 @@ pub type T_DjiFcSubscriptionHeightRelative = dji_f32_t;
 #[doc = " @brief Fused position topic data structure."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct PositionFused {
     #[doc = "< Longitude, unit: rad."]
     pub longitude: dji_f64_t,
@@ -6400,6 +6449,7 @@ pub type T_DjiFcSubscriptionGpsVelocity = T_DjiVector3f;
 #[doc = " @brief GPS details topic data structure."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct GpsDetail {
     #[doc = "< Horizontal dilution of precision, unit: 0.01, eg: 100 = 1.00, <1: ideal, 1-2: excellent, 2-5: good, 5-10: moderate, 10-20: fair, >20: poor."]
     pub hdop: dji_f32_t,
@@ -6448,6 +6498,7 @@ pub type T_DjiFcSubscriptionGpsSignalLevel = u8;
 #[doc = " @brief RTK position topic data structure."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct PositionData {
     #[doc = "< Longitude, unit: deg."]
     pub longitude: dji_f64_t,
@@ -6479,6 +6530,7 @@ pub type T_DjiFcSubscriptionRtkYawInfo = u8;
 #[doc = " @brief struct for data broadcast, return magnetometer reading\n\n @note returned value is calibrated mag data,\n 1000 < |mag| < 2000 for normal operation"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct Mag {
     pub x: i16,
     pub y: i16,
@@ -6497,6 +6549,7 @@ pub type T_DjiFcSubscriptionCompass = Mag;
 #[doc = " @brief struct for data broadcast and data subscription, return RC reading"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct RC {
     #[doc = "< [-10000,10000]"]
     pub roll: i16,
@@ -6529,6 +6582,7 @@ pub type T_DjiFcSubscriptionGimbalAngles = T_DjiVector3f;
 #[doc = " @brief struct for TOPIC_GIMBAL_STATUS"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct GimbalStatus {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
 }
@@ -7276,6 +7330,7 @@ pub type T_DjiFcSubscriptionLandinggear = u8;
 pub type T_DjiFcSubscriptionMotorStartError = u16;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFcSubscriptionSingleBatteryState {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 8usize]>,
 }
@@ -7979,6 +8034,7 @@ impl T_DjiFcSubscriptionSingleBatteryState {
 #[doc = " @brief Battery information topic data structure."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct BatteryWholeInfo {
     #[doc = "< Battery capacity, unit: mAh."]
     pub capacity: u32,
@@ -8006,6 +8062,7 @@ const _: () = {
 pub type T_DjiFcSubscriptionWholeBatteryInfo = BatteryWholeInfo;
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct BatterySingleInfo {
     pub reserve: u8,
     pub batteryIndex: u8,
@@ -8063,17 +8120,20 @@ pub type T_DjiFcSubscriptionSingleBatteryInfo = BatterySingleInfo;
 #[doc = " @brief struct for TOPIC_CONTROL_DEVICE and data broadcast, return SDK info"]
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct SDKCtrlInfo {
     pub __bindgen_anon_1: SDKCtrlInfo__bindgen_ty_1,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union SDKCtrlInfo__bindgen_ty_1 {
     pub __bindgen_anon_1: SDKCtrlInfo__bindgen_ty_1__bindgen_ty_1,
     pub __bindgen_anon_2: SDKCtrlInfo__bindgen_ty_1__bindgen_ty_2,
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct SDKCtrlInfo__bindgen_ty_1__bindgen_ty_1 {
     #[doc = "< enum-type: E_DJIFcSubscriptionControlMode."]
     pub controlMode: u8,
@@ -8259,6 +8319,7 @@ impl SDKCtrlInfo__bindgen_ty_1__bindgen_ty_1 {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct SDKCtrlInfo__bindgen_ty_1__bindgen_ty_2 {
     #[doc = "< enum-type: E_DJIFcSubscriptionControlAuthority."]
     pub controlAuthority: u8,
@@ -8316,6 +8377,7 @@ pub type T_DjiFcSubscriptionControlDevice = SDKCtrlInfo;
 #[doc = " @brief sub struct for TOPIC_HARD_SYNC"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct SyncTimestamp {
     #[doc = "< clock time in multiples of 2.5ms. Sync timer runs at\n400Hz, this field increments in integer steps"]
     pub time2p5ms: u32,
@@ -8345,6 +8407,7 @@ const _: () = {
 #[doc = " @brief struct for TOPIC_HARD_SYNC"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct HardSyncData {
     #[doc = "< time stamp for the incoming data"]
     pub ts: SyncTimestamp,
@@ -8370,6 +8433,7 @@ pub type T_DjiFcSubscriptionGpsControlLevel = u8;
 #[doc = " @brief struct for TOPIC_RC_WITH_FLAG_DATA"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct RCWithFlagData {
     #[doc = "< down = -0.999, middle = 0.000, up   =0.999"]
     pub pitch: dji_f32_t,
@@ -8383,6 +8447,7 @@ pub struct RCWithFlagData {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct RCWithFlagData__bindgen_ty_1 {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
 }
@@ -8621,6 +8686,7 @@ pub type T_DjiFcSubscriptionRCWithFlagData = RCWithFlagData;
 #[doc = " @brief struct for status of each individual esc"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct ESCStatusIndividual {
     #[doc = "< ESC current, unit: mA"]
     pub current: i16,
@@ -8897,6 +8963,7 @@ impl ESCStatusIndividual {
 #[doc = " @brief struct for TOPIC_ESC_DATA"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct EscData {
     pub esc: [ESCStatusIndividual; 8usize],
 }
@@ -8911,6 +8978,7 @@ pub type T_DjiFcSubscriptionEscData = EscData;
 #[doc = " @brief struct indicating RTK GPS Connection"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct RTKConnectStatus {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 2usize]>,
 }
@@ -9011,6 +9079,7 @@ pub type T_DjiFcSubscriptionGimbalControlMode = u8;
 #[doc = " @brief struct for TOPIC_FLIGHT_ANOMALY"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct FlightAnomaly {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 4usize]>,
 }
@@ -9595,6 +9664,7 @@ pub type T_DjiFcSubscriptionFlightAnomaly = FlightAnomaly;
 #[doc = " @brief struct for TOPIC_POSITION_VO"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct PositionVO {
     #[doc = "< North (best effort), unit: m"]
     pub x: dji_f32_t,
@@ -9786,6 +9856,7 @@ pub type T_DjiFcSubscriptionPositionVO = PositionVO;
 #[doc = " @brief struct for data broadcast and subscription, return obstacle info around the vehicle\n"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct RelativePosition {
     #[doc = "< distance from obstacle (m)"]
     pub down: dji_f32_t,
@@ -10114,6 +10185,7 @@ pub type T_DjiFcSubscriptionHomePointSetStatus = u8;
 #[doc = " @brief Struct for the topic DJI_FC_SUBSCRIPTION_TOPIC_HOME_POINT_INFO. Specifies homepoint."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct HomeLocationData {
     #[doc = "< unit: rad"]
     pub latitude: dji_f64_t,
@@ -10133,6 +10205,7 @@ const _: () = {
 pub type T_DjiFcSubscriptionHomePointInfo = HomeLocationData;
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct GimbalSingleData {
     pub roll: dji_f32_t,
     pub pitch: dji_f32_t,
@@ -10153,6 +10226,7 @@ pub type GimbalAnglesData = GimbalSingleData;
 #[doc = " @brief Struct for the topic DJI_FC_SUBSCRIPTION_TOPIC_THREE_GIMBAL_DATA. Used in M300"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct GimbalThreeData {
     pub anglesData: [GimbalAnglesData; 3usize],
 }
@@ -10168,6 +10242,7 @@ pub type T_DjiFcSubscriptionThreeGimbalData = GimbalThreeData;
 #[doc = " @brief Struct for the topic DJI_FC_SUBSCRIPTION_TOPIC_IMU_ATTI_NAVI_DATA_WITH_TIMESTAMP. Used in M300"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct ImuAttiNaviDataWithTimestamp {
     pub version: u16,
     pub flag: u16,
@@ -10238,6 +10313,7 @@ pub type E_DjiFlightControllerSpzTrackType = ::std::os::raw::c_uint;
 #[doc = " @brief Bounding box for spotlight-zoom target selection.\n        All coordinates are in units of 1/10000 of the frame dimension."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerSpzBox {
     #[doc = "< Box center X, unit: 1/10000 of frame width."]
     pub cx: u16,
@@ -10266,12 +10342,14 @@ const _: () = {
 #[doc = " @brief Parameters for spotlight-zoom target tracking selection."]
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerSpotlightZoomTrackParam {
     pub trackType: E_DjiFlightControllerSpzTrackType,
     pub __bindgen_anon_1: T_DjiFlightControllerSpotlightZoomTrackParam__bindgen_ty_1,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union T_DjiFlightControllerSpotlightZoomTrackParam__bindgen_ty_1 {
     #[doc = "< Target ID from MOT push; only lower 16 bits sent on wire."]
     pub targetId: u32,
@@ -10435,6 +10513,7 @@ pub type E_DjiFlightControllerLightStatus = ::std::os::raw::c_uint;
 #[doc = " @brief The aircraft's joystick control permission switch event info enum"]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerJoystickCtrlAuthorityEventInfo {
     #[doc = "< The aircraft's joystick control permission owner"]
     pub curJoystickCtrlAuthority: E_DjiFlightControllerJoystickCtrlAuthority,
@@ -10546,6 +10625,7 @@ pub type E_DjiFlightControllerMultipleMode = ::std::os::raw::c_uint;
 #[doc = " @brief Joystick mode.\n @note You need to set joystick mode first before start to send joystick command to aircraft."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerJoystickMode {
     #[doc = "< See reference of E_DjiFlightControllerHorizontalControlMode"]
     pub horizontalControlMode: E_DjiFlightControllerHorizontalControlMode,
@@ -10586,6 +10666,7 @@ impl Default for T_DjiFlightControllerJoystickMode {
 }
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerJoystickCommand {
     #[doc = "< Controls the x axis."]
     pub x: dji_f32_t,
@@ -10613,6 +10694,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerHomeLocation {
     #[doc = "< unit: rad"]
     pub latitude: dji_f64_t,
@@ -10632,6 +10714,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerGeneralInfo {
     pub serialNum: [::std::os::raw::c_char; 32usize],
 }
@@ -10646,6 +10729,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerRidInfo {
     #[doc = "< unit: rad"]
     pub latitude: dji_f64_t,
@@ -10668,6 +10752,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerPointInfo {
     #[doc = "< Target point latitude, unit: rad"]
     pub lat: f64,
@@ -10691,6 +10776,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerStartMissionReq {
     #[doc = "< Function version"]
     pub version: u8,
@@ -10728,6 +10814,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerStartMissionRsp {
     #[doc = "< 0: Start task successfully, 1: Start task failed"]
     pub ret_code: u8,
@@ -10751,6 +10838,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerOpenMis {
     #[doc = "< Task state machine, 0 is idle, others are in progress."]
     pub mission_state_machine: u8,
@@ -10794,6 +10882,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerSpotlightZoomGps {
     #[doc = "< GPS latitude, unit: 1/2^32 * 180°, range: [-90°, 90°)"]
     pub latitude: i32,
@@ -10817,6 +10906,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerCoreTraj {
     #[doc = "< Unique task code for this trajectory push"]
     pub code_name: u8,
@@ -10848,6 +10938,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerBatteryCapacityGohome {
     #[doc = "< Remaining flight time, unit: second , 0 indicates invalid. Return flight and forced landing are not considered"]
     pub remain_fly_time: u16,
@@ -10873,6 +10964,7 @@ const _: () = {
 pub type E_DjiMcModeType = u8;
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFlightControllerOsdInfo {
     #[doc = "< radian, unit: rad [-180, 180]"]
     pub longitude: dji_f64_t,
@@ -11027,6 +11119,7 @@ pub const E_DjiFtsStatus_DJI_FTS_TRIGGERD: E_DjiFtsStatus = 1;
 pub type E_DjiFtsStatus = ::std::os::raw::c_uint;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFtsPwmTriggerStatus {
     pub fts_select: E_DjiMountPosition,
     pub fts_status: E_DjiFtsStatus,
@@ -11056,6 +11149,7 @@ impl Default for T_DjiFtsPwmTriggerStatus {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiFtsPwmEscTriggerStatus {
     pub ESC: [T_DjiFtsPwmTriggerStatus; 4usize],
 }
@@ -11117,6 +11211,7 @@ pub type E_DjiGimbalResetMode = ::std::os::raw::c_uint;
 #[doc = " @brief Smooth factor of gimbal controller."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiGimbalControllerSmoothFactor {
     #[doc = "< Smooth factor of pitch axis, range from 0 to 30."]
     pub pitch: u8,
@@ -11137,6 +11232,7 @@ const _: () = {
 #[doc = " @brief Max speed percentage of every axis of gimbal."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiGimbalControllerMaxSpeedPercentage {
     #[doc = "< Max speed percentage of pitch axis, range from 1 to 100."]
     pub pitch: u8,
@@ -11328,6 +11424,7 @@ pub union T_DjiGimbalRotationProperty__bindgen_ty_2 {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiGimbalRotationProperty__bindgen_ty_2__bindgen_ty_1 {
     #[doc = "< Action time during which gimbal move to target angles, unit: 0.01s."]
     pub actionTime: u16,
@@ -11523,6 +11620,7 @@ const _: () = {
 #[doc = " @brief Gimbal manager rotation command property."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiGimbalManagerRotation {
     #[doc = "< Rotation gimbal mode."]
     pub rotationMode: E_DjiGimbalRotationMode,
@@ -11563,6 +11661,7 @@ impl Default for T_DjiGimbalManagerRotation {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiDataChannelBandwidthProportionOfHighspeedChannel {
     #[doc = "< Bandwidth proportion of data stream, range from 0 to 100."]
     pub dataStream: u8,
@@ -11680,6 +11779,7 @@ impl Default for T_DjiHmsBinaryArrayConfig {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiHmsAlarmEnhancedSetting {
     #[doc = "< The type is used to specify which enhanced alarm to ACTION_STOP or ACTION_START. It is ignored when EXIT_ALL alarms."]
     pub type_: E_DjiHmsAlarmEnhancedType,
@@ -11710,6 +11810,7 @@ impl Default for T_DjiHmsAlarmEnhancedSetting {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiHmsInfo {
     pub errorCode: u32,
     pub componentIndex: u8,
@@ -11801,6 +11902,7 @@ pub type E_DjiSpotlightZoomState = ::std::os::raw::c_uint;
 #[doc = " @brief Spotlight-zoom mission state pushed periodically from the flight controller.\n @note  Circle-related fields (radius, velocity, gimbal_pitch_ctrl_state, stick_state,\n        surround_state) are only valid when submode == DJI_SPOTLIGHT_ZOOM_MODE_CIRCLE."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiInterestPointMissionState {
     #[doc = "< Spotlight-Zoom overall state. Refer to DJI_SPOTLIGHT_ZOOM_STATE."]
     pub spzState: u8,
@@ -11902,6 +12004,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiInterestPointSettings {
     pub latitude: dji_f64_t,
     pub longitude: dji_f64_t,
@@ -11927,6 +12030,7 @@ const _: () = {
 #[doc = " @brief Parameters for spotlight-zoom target size control.\n @details It configures the target size thresholds used by the flight controller\n          to decide when to zoom in or out during a spotlight-zoom surround mission.\n          Total size: 4 * sizeof(float) = 16 bytes."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiInterestPointZoomTypeParam {
     #[doc = "< Maximum target size as a ratio of screen width or height.\nDefault: 0.7f (70%). If the target exceeds this ratio,\nthe camera will zoom out."]
     pub max_tar_size: dji_f32_t,
@@ -11958,6 +12062,7 @@ pub type InterestPointMissionStateCallback = ::std::option::Option<
 #[doc = " @brief Camera attitude in NED coordinate system, parsed from AR SEI."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSeiCameraAttitude {
     #[doc = "< Pitch angle, unit: degrees"]
     pub pitch: f64,
@@ -11981,6 +12086,7 @@ const _: () = {
 #[doc = " @brief Camera position in GND coordinate system, parsed from AR SEI.\n GND: X=North, Y=East, Z=Down. Origin is gndOrigin GPS location."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSeiCameraPosition {
     #[doc = "< Position north, unit: meters"]
     pub x: f64,
@@ -12004,6 +12110,7 @@ const _: () = {
 #[doc = " @brief GND coordinate system origin GPS location."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSeiGndOrigin {
     #[doc = "< Latitude, unit: degrees"]
     pub latitude: f64,
@@ -12026,6 +12133,7 @@ const _: () = {
 #[doc = " @brief Complete AR camera pose information parsed from H264/H265 stream SEI (TLV type=4).\n\n Contains camera extrinsic parameters: attitude (NED euler angles),\n position (GND local coordinates), and the GPS reference origin.\n\n @note The pointer is only valid during the callback scope. Do not cache it."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSeiArInfo {
     #[doc = "< Protocol version"]
     pub version: u8,
@@ -12064,6 +12172,7 @@ const _: () = {
 #[doc = " @brief Camera FOV / intrinsic information parsed from H264/H265 stream SEI (TLV type=10).\n\n Provides camera sensor dimensions and focal length in the same unit system,\n enabling correct pinhole-model ray construction for pixel-to-GPS conversion.\n\n @note horizontal, vertical, and focalLength share the same unit.\n       Their ratio (e.g. vertical / (2 * focalLength)) directly yields tan(vFov/2)."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSeiFovInfo {
     #[doc = "< Protocol version"]
     pub version: u8,
@@ -12090,6 +12199,7 @@ const _: () = {
 #[doc = " @brief AI target bounding box information.\n\n Coordinate system: normalized to [0-10000] range.\n - boxCenterX/boxCenterY: unit is 1/10000 * screen width/height\n - boxWidth/boxHeight: unit is 1/10000 * screen width/height\n - distance: unit is millimeters (mm)"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSeiAiBbox {
     #[doc = "< Center X coordinate [0-10000]"]
     pub boxCenterX: u16,
@@ -12120,6 +12230,7 @@ const _: () = {
 #[doc = " @brief Single AI target information."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSeiAiTarget {
     #[doc = "< Target unique ID"]
     pub targetId: u16,
@@ -12146,6 +12257,7 @@ const _: () = {
 #[doc = " @brief Target type count entry."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSeiAiTypeCount {
     #[doc = "< Target type"]
     pub type_: u8,
@@ -12489,6 +12601,7 @@ pub type E_DjiLiveViewHdvtSdrMode = ::std::os::raw::c_uint;
 #[doc = " @brief Picture frame information for target recognition results"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiLiveViewTarget2dBox {
     #[doc = "< X-coordinate of the center of the frame, unit: 1/10000 * screen width"]
     pub cx: u16,
@@ -12521,6 +12634,7 @@ const _: () = {
 #[doc = " @brief BoundingBox information for target recognition."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiLiveViewBoundingBox {
     pub id: u16,
     #[doc = "< type can be an enumerated value of E_DjiLiveViewTargetObjectType or a user-defined value."]
@@ -12547,6 +12661,7 @@ const _: () = {
 #[doc = " @brief List of boundingBox information."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiLiveViewStandardMetaData {
     pub boxCount: u8,
     pub boxData: [T_DjiLiveViewBoundingBox; 1usize],
@@ -12565,6 +12680,7 @@ const _: () = {
 #[doc = " @brief Image information."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiLiveviewImageInfo {
     pub pixFmt: E_DjiLiveViewPixFormate,
     pub width: u16,
@@ -12597,6 +12713,7 @@ impl Default for T_DjiLiveviewImageInfo {
 #[doc = " @brief Liveview Bitrate and Strategy information."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiLiveviewCodecParamItem {
     #[doc = "< state should be of type E_DjiLiveViewCodecStrategy enumeration"]
     pub strategy: E_DjiLiveViewCodecStrategy,
@@ -12706,6 +12823,7 @@ pub const E_DjiMopChannelTransType_DJI_MOP_CHANNEL_TRANS_UNRELIABLE: E_DjiMopCha
 pub type E_DjiMopChannelTransType = ::std::os::raw::c_uint;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArCoordinate {
     pub longitude: f32,
     pub latitude: f32,
@@ -12726,6 +12844,7 @@ const _: () = {
 #[doc = " @brief Text information definition"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArTextAttribute {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
     #[doc = "< Text information, with '\\0' as the terminator"]
@@ -12789,6 +12908,7 @@ impl T_DjiOpenArTextAttribute {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArIconAttribute {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
     #[doc = "< Contains alpha channel"]
@@ -12892,6 +13012,7 @@ impl T_DjiOpenArIconAttribute {
 #[doc = " @brief  Click action for a point"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArTouchAttribute {
     #[doc = "<  0: click; 1: drag along the line; 2: drag from a distance"]
     pub action: u8,
@@ -12912,6 +13033,7 @@ const _: () = {
 #[doc = " @brief Represents the unique identifier for AR elements"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArIds {
     #[doc = "< uuid used for updating and deleting"]
     pub uuid: u32,
@@ -12930,6 +13052,7 @@ const _: () = {
 #[doc = " @brief AR face drawing attributes"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArPolygonFaceAttribute {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
 }
@@ -13112,6 +13235,7 @@ impl T_DjiOpenArPolygonFaceAttribute {
 #[doc = " @brief AR border drawing attributes"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArPolygonStrokeAttribute {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
 }
@@ -13376,6 +13500,7 @@ impl T_DjiOpenArPolygonStrokeAttribute {
 #[doc = " @brief  AR pint drawing attibutes"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArPoint {
     #[doc = "< uuid for point , used to updating and delting"]
     pub uuid: u32,
@@ -13485,6 +13610,7 @@ const _: () = {
 #[doc = " @brief AR Drawing Circle"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArCircle {
     #[doc = "< Unique identifiers for the AR circle"]
     pub ids: T_DjiOpenArIds,
@@ -13519,6 +13645,7 @@ const _: () = {
 #[doc = " @brief AR Drawing 3D Cone Pivot Axis"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArPivotAxis {
     #[doc = "< Unique identifiers for the 3D cone"]
     pub ids: T_DjiOpenArIds,
@@ -13568,6 +13695,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiOpenArDeleteCommonEntry {
     pub uuid: u32,
 }
@@ -13759,6 +13887,7 @@ const _: () = {
 #[doc = " @brief Camera metering target when in spot metering mode."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraSpotMeteringTarget {
     #[doc = "< Specifies column coordinate. This parameter is between 0 and 11."]
     pub col: u8,
@@ -13872,6 +14001,7 @@ const _: () = {
 #[doc = " @brief Camera playback status."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraPlaybackStatus {
     #[doc = "< Specifies the duration of video media file, #E_DjiCameraPlaybackMode."]
     pub playbackMode: E_DjiCameraPlaybackMode,
@@ -13909,6 +14039,7 @@ impl Default for T_DjiCameraPlaybackStatus {
 #[doc = " @brief Camera focus assistant settings."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraMediaFileAttr {
     #[doc = "< Specifies the playback duration of video media file, uint:s."]
     pub attrVideoDuration: u16,
@@ -13933,6 +14064,7 @@ const _: () = {
 #[doc = " @brief Camera media file info."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiCameraMediaFileInfo {
     #[doc = "< Specifies the type of media file, #E_DjiCameraMediaFileType."]
     pub type_: E_DjiCameraMediaFileType,
@@ -14531,6 +14663,7 @@ pub type E_DjiPerceptionRadarPosition = ::std::os::raw::c_uint;
 #[doc = " @bref Perception camera ram image info"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiPerceptionRawImageInfo {
     pub index: u32,
     pub direction: u8,
@@ -14558,6 +14691,7 @@ const _: () = {
 #[doc = " @bref Perception camera image info"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiPerceptionImageInfo {
     pub rawInfo: T_DjiPerceptionRawImageInfo,
     pub dataId: u16,
@@ -14585,6 +14719,7 @@ const _: () = {
 #[doc = " @bref Perception camera parameters"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiPerceptionCameraParameters {
     pub direction: u8,
     pub leftIntrinsics: [f32; 9usize],
@@ -14614,6 +14749,7 @@ const _: () = {
 #[doc = " @bref Perception camera parameters packet"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiPerceptionCameraParametersPacket {
     pub timeStamp: u32,
     pub directionNum: u32,
@@ -14635,6 +14771,7 @@ const _: () = {
 #[doc = " @bref Perception Lidar data point info"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIPerceptionLidarPoint {
     #[doc = "< unit: meters"]
     pub x: f32,
@@ -14666,6 +14803,7 @@ const _: () = {
 #[doc = " @bref Perception Lidar data header of each pkg"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIPerceptionLidarDataHeader {
     #[doc = "< The point cloud sampling time (in 0.1us)"]
     pub timeInterval: u16,
@@ -14697,6 +14835,7 @@ const _: () = {
 #[doc = " @bref Perception Lidar data pkg"]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiPerceptionLidarDecodePkg {
     pub header: T_DJIPerceptionLidarDataHeader,
     pub points: [T_DJIPerceptionLidarPoint; 96usize],
@@ -14724,6 +14863,7 @@ impl Default for T_DjiPerceptionLidarDecodePkg {
 #[doc = " @bref Perception Lidar data frame"]
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiLidarFrame {
     #[doc = "< Timestamp of the first point of each packet"]
     pub timeStampNs: u64,
@@ -14772,6 +14912,7 @@ impl Default for T_DjiLidarFrame {
 #[doc = " @bref Radar data frame header"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiRadarDataHeader {
     pub dataLen: u16,
     #[doc = "< The current packet number, in the range of [1, pack_num]."]
@@ -14793,6 +14934,7 @@ const _: () = {
 #[doc = " @bref Radar information structure"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiRadarBaseInfo {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 8usize]>,
 }
@@ -15053,6 +15195,7 @@ impl T_DjiRadarBaseInfo {
 #[doc = " @bref The single point data structure of millimeter wave radar"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiRadarCloudUnit {
     pub azimuth: u16,
     #[doc = " Target azimuth in radar coordinate system:\n - Unit: 0.001 radian\n - Value range: (0 to 2π) / 0.001\n - Calculation method (azimuth/1000 - 2π)"]
@@ -15082,6 +15225,7 @@ const _: () = {
 #[doc = " @bref Perception Radar data frame"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiRadarDataFrame {
     pub headInfo: T_DjiRadarDataHeader,
     pub data: [T_DjiRadarCloudUnit; 1usize],
@@ -15120,6 +15264,7 @@ pub type DjiGetNewestPpsTriggerLocalTimeUsCallback =
 #[doc = " @brief Data structure of time in aircraft time system."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiTimeSyncAircraftTime {
     #[doc = "< Specifies year."]
     pub year: u16,
@@ -15166,6 +15311,7 @@ pub type E_DjiPositioningRtcmDataType = ::std::os::raw::c_uint;
 #[doc = " @brief Data structure that describes a positioning event."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiPositioningEventInfo {
     #[doc = " Index of event set in which positioning event is located. The item will be written to mark file in aircraft for\n some post-precess work. If not needed, fill in 0."]
     pub eventSetIndex: u16,
@@ -15190,6 +15336,7 @@ const _: () = {
 #[doc = " @brief Data structure that describes position of a point."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiPositioningPosition {
     #[doc = "< Specifies longitude, unit: degree."]
     pub longitude: dji_f64_t,
@@ -15214,6 +15361,7 @@ const _: () = {
 #[doc = " @brief Position value standard deviation."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiPositioningPositionStandardDeviation {
     #[doc = "< Specifies longitude standard deviation, unit: degree."]
     pub longitude: dji_f32_t,
@@ -15238,6 +15386,7 @@ const _: () = {
 #[doc = " @brief Position of target point and other details returned by interface of requesting position."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiPositioningPositionInfo {
     #[doc = "< Property of position solution."]
     pub positionSolutionProperty: E_DjiFcSubscriptionPositionSolutionProperty,
@@ -15343,6 +15492,7 @@ pub type E_DjiSimpleHoistEscapeCmd = ::std::os::raw::c_uint;
 #[doc = " @brief hoist status from hoist system data structure for FC100,FC200"]
 #[repr(C, packed)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct psdk_receive_hoist_status_t {
     pub cable_state: E_DjiHoistCableStatus,
     pub can_status: u8,
@@ -15402,6 +15552,7 @@ impl Default for psdk_receive_hoist_status_t {
 #[doc = " @brief smart hook status from hoist system data structure for FC100,FC200."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct psdk_receive_hook_status_t {
     pub version: u8,
     pub steer_state: u8,
@@ -15432,6 +15583,7 @@ const _: () = {
 #[doc = " @brief smart hook status from hoist system data structure for FC100,FC200."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct psdk_receive_simple_hoist_status_t {
     pub version: u8,
     pub sensor_damage: u8,
@@ -15458,6 +15610,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct psdk_receive_avoid_status_t {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
 }
@@ -15640,6 +15793,7 @@ impl psdk_receive_avoid_status_t {
 #[doc = " @brief Tether line status."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiTetherLineStatus {
     #[doc = "< total length of tether line, range: 0-300, unit: meters."]
     pub totalLength: dji_f32_t,
@@ -15677,6 +15831,7 @@ pub const E_DjiUpgradeEndState_DJI_UPGRADE_END_STATE_UNKNOWN_ERROR: E_DjiUpgrade
 pub type E_DjiUpgradeEndState = ::std::os::raw::c_uint;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiUpgradeOngoingInfo {
     #[doc = "< The upgrade progress, the range is 0 ~ 100."]
     pub upgradeProgress: u8,
@@ -15691,6 +15846,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiUpgradeRebootInfo {
     #[doc = "< The timeout value of rebooting device. unit: s"]
     pub rebootTimeout: u8,
@@ -15705,6 +15861,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiUpgradeEndInfo {
     #[doc = "< The upgrade end state"]
     pub upgradeEndState: E_DjiUpgradeEndState,
@@ -15727,6 +15884,7 @@ impl Default for T_DjiUpgradeEndInfo {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiUpgradeFtpFileTransferInfo {
     #[doc = "< FTP port used to transfer file, default is 21"]
     pub port: u32,
@@ -15742,6 +15900,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiUpgradeFileInfo {
     pub fileSize: u32,
     #[doc = " The size of file."]
@@ -15826,6 +15985,7 @@ impl Default for T_DjiFirmwareTransferInfo {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiUpgradeState {
     #[doc = " The upgrade stage in upgrade process."]
     pub upgradeStage: E_DjiUpgradeStage,
@@ -15833,6 +15993,7 @@ pub struct T_DjiUpgradeState {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union T_DjiUpgradeState__bindgen_ty_1 {
     #[doc = " If upgradeStage is DJI_UPGRADE_STAGE_ONGOING, need support upgradeOngoingInfo."]
     pub upgradeOngoingInfo: T_DjiUpgradeOngoingInfo,
@@ -16035,6 +16196,7 @@ pub type E_DJIWaypointV2MissionState = ::std::os::raw::c_uint;
 #[doc = " waypoint position relative to WayPointV2InitSettings's reference point\n unit: m"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV2RelativePosition {
     pub positionX: dji_f32_t,
     #[doc = " X distance to reference point, North is positive"]
@@ -16058,6 +16220,7 @@ const _: () = {
 #[doc = "  Represents current waypoint's speed config."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV2Config {
     #[doc = " 0: set local waypoint's cruise speed,\n  1: unset local waypoint's cruise speed"]
     pub useLocalCruiseVel: u16,
@@ -16076,6 +16239,7 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV2 {
     #[doc = " waypoint position relative to WayPointV2InitSettings's reference point\n unit: m"]
     pub longitude: dji_f64_t,
@@ -16232,6 +16396,7 @@ pub type E_DJIWaypointV2ActionActuatorGimbalOperationType = ::std::os::raw::c_ui
 #[doc = " Get the remain memory  ack data"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV2GetRemainMemory {
     pub totalMemory: u16,
     pub remainMemory: u16,
@@ -16250,6 +16415,7 @@ const _: () = {
 #[doc = " Get the mission's start and stop index ack data"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV2GetWaypointStartEndIndex {
     pub result: u32,
     pub startIndex: u16,
@@ -16270,6 +16436,7 @@ const _: () = {
 };
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2SampleReachPointTriggerParam {
     #[doc = "  It determines the index of the waypoint at which the action will be\n triggered."]
     pub waypointIndex: u16,
@@ -16293,6 +16460,7 @@ const _: () = {
 #[doc = "  This class defines\n ``DJIWaypointV2MissionV2_DJIWaypointV2ActionTriggerType_ActionAssociated``."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2AssociateTriggerParam {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
     #[doc = "  Waiting time in seconds after ActionTrigger starts."]
@@ -16403,6 +16571,7 @@ impl T_DJIWaypointV2AssociateTriggerParam {
 #[doc = "  This class represents a trajectory trigger action when should be trigger."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2TrajectoryTriggerParam {
     #[doc = "  It determines the index of the waypoint at which the trigger starts."]
     pub startIndex: u16,
@@ -16423,6 +16592,7 @@ const _: () = {
 #[doc = "  This class defines\n ``DJIWaypointV2MissionV2_DJIWaypointV2ActionTriggerType_Trajectory``."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2IntervalTriggerParam {
     #[doc = "  It determines the index of the waypoint at which the trigger starts."]
     pub startIndex: u16,
@@ -16446,12 +16616,14 @@ const _: () = {
 };
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2Trigger {
     pub actionTriggerType: u8,
     pub __bindgen_anon_1: T_DJIWaypointV2Trigger__bindgen_ty_1,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union T_DJIWaypointV2Trigger__bindgen_ty_1 {
     pub sampleReachPointTriggerParam: T_DJIWaypointV2SampleReachPointTriggerParam,
     pub associateTriggerParam: T_DJIWaypointV2AssociateTriggerParam,
@@ -16511,6 +16683,7 @@ impl Default for T_DJIWaypointV2Trigger {
 #[doc = " Focus point parameter"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV2CGPoint {
     #[doc = " x axis focus point value\n range: [0,1]"]
     pub x: dji_f32_t,
@@ -16530,6 +16703,7 @@ const _: () = {
 #[doc = "  This class defines a camera focus operation for\n ``DJIWaypointV2Action_DJIWaypointV2CameraActuatorParam``."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2CameraFocusParam {
     #[doc = "  The lens focus target point. When the focus mode is auto, the target point\n  is the focal point. When the focus mode is manual, the target point is the\n zoom\n  out area if the focus assistant is enabled for the manual mode.\n  The range for x and y is from 0.0 to 1.0. The point [0.0, 0.0] represents\n the top-left angle of the screen."]
     pub focusTarget: T_DjiWaypointV2CGPoint,
@@ -16565,6 +16739,7 @@ const _: () = {
 #[doc = "  This class defines a camera focal length operation for\n ``DJIWaypointV2Action_DJIWaypointV2CameraActuatorParam``."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2CameraFocalLengthParam {
     #[doc = "  Focal length of zoom lens. Valid range is\n [``DJICamera_DJICameraOpticalZoomSpec_minFocalLength``,\n ``DJICamera_DJICameraOpticalZoomSpec_minFocalLength``]\n  and must be a multiple of\n ``DJICamera_DJICameraOpticalZoomSpec_focalLengthStep``.\n  Only support by those camera\n ``DJICamera_CameraSettings_isOpticalZoomSupported`` return ``TRUE``."]
     pub focalLength: u16,
@@ -16584,6 +16759,7 @@ const _: () = {
 #[doc = "  This class defines the parameters for\n ``DJIWaypointV2Action_DJIWaypointV2Actuator``.\n  This determines how the camera will be performed when a waypoint mission is\n executing."]
 #[repr(C, packed)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2CameraActuatorParam {
     #[doc = "  The operation type of camera actuator.\n  See\n ``DJIWaypointV2MissionV2_DJIWaypointV2ActionActuatorCameraOperationType``."]
     pub operationType: u16,
@@ -16591,6 +16767,7 @@ pub struct T_DJIWaypointV2CameraActuatorParam {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union T_DJIWaypointV2CameraActuatorParam__bindgen_ty_1 {
     #[doc = "  The parameters for camera focus operation. It is valid only when\n ``DJIWaypointV2Action_DJIWaypointV2CameraActuatorParam_operationType``\n  is\n ``DJIWaypointV2MissionV2_DJIWaypointV2ActionActuatorCameraOperationType_Focus``"]
     pub focusParam: T_DJIWaypointV2CameraFocusParam,
@@ -16642,6 +16819,7 @@ impl Default for T_DJIWaypointV2CameraActuatorParam {
 #[doc = " Gimbal rotation parameter"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIGimbalRotation {
     pub x: i16,
     #[doc = " gimbal roll angle,  unit: 0.1 deg,range:[-3600, 3600]"]
@@ -16916,6 +17094,7 @@ impl T_DJIGimbalRotation {
 #[doc = "  This class defines the parameters for\n ``DJIWaypointV2Action_DJIWaypointV2Actuator``. It determines how the\n  gimbal actuator will be performed when a waypoint mission is executed."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2GimbalActuatorParam {
     #[doc = "  The operation type of gimbal actuator.\n  See\n ``E_DJIWaypointV2ActionActuatorGimbalOperationType``."]
     pub operationType: u16,
@@ -16944,6 +17123,7 @@ pub type E_DJIWaypointV2ActionActuatorAircraftControlOperationType = ::std::os::
 #[doc = "  This class defines how the aircraft rotates on the yaw axis."]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2AircraftControlRotateHeadingParam {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
     #[doc = "  Determines the direction how aircraft changes its heading."]
@@ -17047,6 +17227,7 @@ impl T_DJIWaypointV2AircraftControlRotateHeadingParam {
 #[doc = "  This class defines if the aircraft starts or stops the flight."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2AircraftControlFlyingParam {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
 }
@@ -17146,6 +17327,7 @@ impl T_DJIWaypointV2AircraftControlFlyingParam {
 #[doc = "  This class defines the parameters for\n ``DJIWaypointV2Action_DJIWaypointV2Actuator``. It determines how the\n  aircraft control actuator will be performed when a waypoint mission is\n executed."]
 #[repr(C, packed)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2AircraftControlParam {
     #[doc = "  The operation type of aircraft control actuator.\n  See\n ``DJIWaypointV2MissionV2_DJIWaypointV2ActionActuatorAircraftControlOperationType``."]
     pub operationType: u16,
@@ -17153,6 +17335,7 @@ pub struct T_DJIWaypointV2AircraftControlParam {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union T_DJIWaypointV2AircraftControlParam__bindgen_ty_1 {
     #[doc = "  The parameter for rotating the aircraft's heading. It's valid only when\n ``DJIWaypointV2Action_DJIWaypointV2AircraftControlParam_operationType``\n  is\n ``DJIWaypointV2MissionV2_DJIWaypointV2ActionActuatorAircraftControlOperationType_RotateYaw``"]
     pub yawRotatingParam: T_DJIWaypointV2AircraftControlRotateHeadingParam,
@@ -17206,6 +17389,7 @@ impl Default for T_DJIWaypointV2AircraftControlParam {
 #[doc = "  This class defines an actuator for ``DJIWaypointV2Action``. It determines\n how the\n  action is performed when a waypoint mission is executed."]
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2Actuator {
     #[doc = "  The type of Actuator.see \"E_DJIWaypointV2ActionActuatorType\""]
     pub actuatorType: u8,
@@ -17215,6 +17399,7 @@ pub struct T_DJIWaypointV2Actuator {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union T_DJIWaypointV2Actuator__bindgen_ty_1 {
     #[doc = "  The camera actuator param, It is valid only when the\n ``DJIWaypointV2Action_DJIWaypointV2Actuator_type``\n  is ``DJIWaypointV2MissionV2_DJIWaypointV2ActionActuatorType_Camera``."]
     pub cameraActuatorParam: T_DJIWaypointV2CameraActuatorParam,
@@ -17274,6 +17459,7 @@ impl Default for T_DJIWaypointV2Actuator {
 #[doc = "  This class represents an action for ``DJIWaypointV2Mission``. It\n determines how\n  action is performed when a waypoint mission is executed."]
 #[repr(C, packed)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DJIWaypointV2Action {
     #[doc = "  The ID of Action."]
     pub actionId: u16,
@@ -17306,6 +17492,7 @@ impl Default for T_DJIWaypointV2Action {
 #[doc = " @brief Waypoint V2 Mission Initialization Settings Internal\n User have no need to use it"]
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_WayPointV2InitSettingsInternal {
     pub version: u16,
     pub reserved: u8,
@@ -17363,6 +17550,7 @@ const _: () = {
 #[doc = " Mission's event data"]
 #[repr(C, packed)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union U_DjiWaypointV2EventData {
     pub interruptReason: u8,
     #[doc = "event ID:0x02\n 0x00:Finish recover from pause;\n 0x10:Start recover from break;\n 0x11:Finish recover from break;\n 0x12:Fail recover from break."]
@@ -17376,6 +17564,7 @@ pub union U_DjiWaypointV2EventData {
 }
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct U_DjiWaypointV2EventData_T_DjiWaypointV2MissionExecEvent {
     pub currentMissionExecTimes: u8,
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
@@ -17487,6 +17676,7 @@ impl U_DjiWaypointV2EventData_T_DjiWaypointV2MissionExecEvent {
 }
 #[repr(C, packed)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct U_DjiWaypointV2EventData_T_DjiWaypointV2ActionExecEvent {
     pub actionId: u16,
     #[doc = " 0x00: device id not mounted or identified\n 0x01: is free\n 0x02: is running\n 0x03: be paused"]
@@ -17559,6 +17749,7 @@ impl Default for U_DjiWaypointV2EventData {
 #[doc = " Mission's event push ack data"]
 #[repr(C, packed)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV2MissionEventPush {
     #[doc = " 0x01: mission interrupt event\n 0x02: mission resume  event\n 0x03: mission stop event\n 0x10: mission arrival event\n 0x11: route finished event\n 0x12: avoid obstacle event\n 0x30: action switch event"]
     pub event: u8,
@@ -17590,6 +17781,7 @@ impl Default for T_DjiWaypointV2MissionEventPush {
 #[doc = " Mission's state push data"]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV2MissionStatePush {
     pub curWaypointIndex: u16,
     #[doc = "< enum-type: E_DJIWaypointV2MissionState."]
@@ -18165,6 +18357,7 @@ pub type E_DjiWaypointV3ExitReason = ::std::os::raw::c_uint;
 #[doc = " @brief Waypoint v3 mission exit result.\n @details Returned by #DjiWaypointV3_GetExitReason.\n          - When #status == #DJI_WAYPOINT_V3_EXIT_STATUS_RUNNING, #reason carries the\n            current running state (cast to/compare with #E_DjiWaypointV3MissionState\n            values).\n          - When #status == #DJI_WAYPOINT_V3_EXIT_STATUS_NORMAL_FINISH or\n            #DJI_WAYPOINT_V3_EXIT_STATUS_NO_MISSION, #reason is\n            #DJI_WAYPOINT_V3_EXIT_REASON_NO_ERROR / not meaningful.\n          - Otherwise, #reason carries the detailed exit reason."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV3ExitResult {
     #[doc = "< Exit status category."]
     pub status: E_DjiWaypointV3ExitStatus,
@@ -18194,6 +18387,7 @@ impl Default for T_DjiWaypointV3ExitResult {
 #[doc = "  Waypoint v3 mission state."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV3MissionState {
     #[doc = "< Waypoint v3 current mission state, #E_DjiWaypointV3MissionState."]
     pub state: E_DjiWaypointV3MissionState,
@@ -18227,6 +18421,7 @@ impl Default for T_DjiWaypointV3MissionState {
 #[doc = "  Waypoint v3 action state."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV3ActionState {
     #[doc = "< Waypoint v3 current action state, #E_DjiWaypointV3ActionState."]
     pub state: E_DjiWaypointV3ActionState,
@@ -18268,6 +18463,7 @@ impl Default for T_DjiWaypointV3ActionState {
 #[doc = " @brief External localization data for ADN mode positioning.\n @note  The timestamp should be aligned with the 6-DOF data timestamp received by the payload."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV3ExternalLocalizationInfo {
     #[doc = "< Protocol version."]
     pub version: u32,
@@ -18316,6 +18512,7 @@ const _: () = {
 #[doc = " @brief ADN assist positioning mode status pushed by the flight controller."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWaypointV3AssistPosModeInfo {
     #[doc = "< Protocol version."]
     pub version: u32,
@@ -18535,11 +18732,13 @@ impl Default for T_DjiWidgetHandlerListItem {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWidgetTransDataContent {
     pub __bindgen_anon_1: T_DjiWidgetTransDataContent__bindgen_ty_1,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union T_DjiWidgetTransDataContent__bindgen_ty_1 {
     pub transDataStartContent: T_DjiWidgetTransDataContent__bindgen_ty_1__bindgen_ty_1,
     pub transDataEndContent: T_DjiWidgetTransDataContent__bindgen_ty_1__bindgen_ty_2,
@@ -18547,6 +18746,7 @@ pub union T_DjiWidgetTransDataContent__bindgen_ty_1 {
 #[doc = " When event is 'DJI_WIDGET_TRANSMIT_DATA_EVENT_START', the buf contains file name, uuid and decoder bitrate."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWidgetTransDataContent__bindgen_ty_1__bindgen_ty_1 {
     pub fileName: [u8; 32usize],
     pub fileUuid: [u8; 32usize],
@@ -18579,6 +18779,7 @@ const _: () = {
 #[doc = " When event is 'DJI_WIDGET_TRANSMIT_DATA_EVENT_START', the buf contains file md5 sum."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWidgetTransDataContent__bindgen_ty_1__bindgen_ty_2 {
     pub md5Sum: [u8; 16usize],
 }
@@ -18639,6 +18840,7 @@ impl Default for T_DjiWidgetTransDataContent {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWidgetSpeakerState {
     pub state: E_DjiWidgetSpeakerState,
     pub workMode: E_DjiWidgetSpeakerWorkMode,
@@ -18778,6 +18980,7 @@ pub type E_DjiWidgetManagerSpeakerFileType = ::std::os::raw::c_uint;
 #[doc = " @brief The states of widget."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWidgetStates {
     #[doc = "< The type fo the widget"]
     pub widgetType: E_DjiWidgetType,
@@ -18809,6 +19012,7 @@ impl Default for T_DjiWidgetStates {
 #[doc = " @brief The information of audio file."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSpeakerAudioFileInfo {
     #[doc = "< The type fo the audio file"]
     pub fileType: E_DjiWidgetManagerSpeakerFileType,
@@ -18850,6 +19054,7 @@ impl Default for T_DjiSpeakerAudioFileInfo {
 #[doc = " @brief The states of the speaker's widget"]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSpeakerWidgetStates {
     #[doc = "< The working mode of the speaker"]
     pub workMode: E_DjiWidgetSpeakerWorkMode,
@@ -18907,6 +19112,7 @@ impl Default for T_DjiSpeakerWidgetStates {
 #[doc = " @brief Speaker parameters to be set"]
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiSpeakerWidgetStatesParam {
     #[doc = "< Type of speaker parameter to set"]
     pub paramType: E_DjiWidgetManagerSpeakerPram,
@@ -18914,6 +19120,7 @@ pub struct T_DjiSpeakerWidgetStatesParam {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub union T_DjiSpeakerWidgetStatesParam__bindgen_ty_1 {
     pub value: u8,
     pub fileName: [u8; 32usize],
@@ -18961,6 +19168,7 @@ impl Default for T_DjiSpeakerWidgetStatesParam {
 #[doc = " @brief Widget file information"]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiWidgetManagerFileInfo {
     pub fileSize: u32,
     pub fileIndex: u32,
@@ -19018,6 +19226,7 @@ impl Default for T_DjiWidgetManagerFileList {
 #[doc = " @brief Widget file download process information"]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiDownloadWidgetFileInfo {
     #[doc = "< Download Event Type"]
     pub downloadFileEvent: E_DjiDownloadFileEvent,
@@ -19095,6 +19304,7 @@ pub type E_DjiXPortLimitAngleCategory = ::std::os::raw::c_uint;
 #[doc = " @brief Limit angle data structure."]
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
+#[derive(zerocopy::FromBytes, zerocopy::Immutable, zerocopy::KnownLayout)]
 pub struct T_DjiXPortLimitAngle {
     #[doc = "< Upper limit of limit angle, unit: 0.1degree."]
     pub upperLimit: i16,
