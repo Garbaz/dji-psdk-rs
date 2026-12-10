@@ -24,6 +24,10 @@
 //!
 //! # Rules from PSDK
 //!
+//! - PSDK identifies topics by an ID, and from PSDK 3.13 on two topics share
+//!   one: `topic::ImuAttiNaviDataWithTimestamp` (M300) and
+//!   `topic::GimbalAnglesOnPosNo1`. Only one of them can be subscribed at a
+//!   time; subscribing the other returns [`Error::AlreadySubscribed`].
 //! - Topics must be unsubscribed in the order they were subscribed (first
 //!   in, first out). [`Telemetry::unsubscribe`] returns PSDK's error
 //!   otherwise. Closing the module ([`Telemetry::close`], or dropping the
@@ -41,7 +45,6 @@ mod topics;
 
 use core::cell::Cell;
 use core::marker::PhantomData;
-use core::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use dji_psdk::ffi::{Code, guard};
@@ -64,10 +67,14 @@ pub enum Error {
     /// An error from PSDK or the core crate.
     #[error(transparent)]
     Psdk(#[from] dji_psdk::Error),
-    /// The named topic is already subscribed. One subscription per topic
-    /// keeps unsubscribing unambiguous, as PSDK unsubscribes by topic.
+    /// The named topic is already subscribed: the one requested, or another
+    /// with the same PSDK topic ID. One subscription per ID keeps
+    /// unsubscribing unambiguous, as PSDK unsubscribes by ID.
     #[error("topic {0} is already subscribed")]
     AlreadySubscribed(&'static str),
+    /// The named topic is not subscribed.
+    #[error("topic {0} is not subscribed")]
+    NotSubscribed(&'static str),
 }
 
 /// A telemetry topic. Implemented by the types in [`topic`] only.
@@ -212,11 +219,11 @@ impl Telemetry {
         callback: Option<Arc<RawCallback>>,
     ) -> Result<()> {
         let state = T::state();
-        // PSDK accepts a topic several times (at different frequencies), but
-        // unsubscribes by topic only; one subscription per topic keeps that
+        // PSDK accepts a topic ID several times (at different frequencies),
+        // but unsubscribes by ID only; one subscription per ID keeps that
         // unambiguous.
-        if state.subscribed.load(Ordering::SeqCst) {
-            return Err(Error::AlreadySubscribed(T::NAME));
+        if let Some(subscriber) = *state.subscriber() {
+            return Err(Error::AlreadySubscribed(subscriber));
         }
         let trampoline: sys::DjiReceiveDataOfTopicCallback = match &callback {
             Some(cb) => {
@@ -231,7 +238,7 @@ impl Telemetry {
             sys::DjiFcSubscription_SubscribeTopic(T::ID, frequency.to_sys(), trampoline)
         });
         match result {
-            Ok(()) => state.subscribed.store(true, Ordering::SeqCst),
+            Ok(()) => *state.subscriber() = Some(T::NAME),
             Err(_) => drop(state.callback.clear()),
         }
         Ok(result?)
@@ -241,10 +248,11 @@ impl Telemetry {
     /// were subscribed; PSDK returns an error otherwise.
     #[doc(alias = "DjiFcSubscription_UnSubscribeTopic")]
     pub fn unsubscribe<T: Topic>(&self) -> Result<()> {
+        // Also keeps a topic from unsubscribing another one with its ID.
+        let state = subscribed::<T>()?;
         // SAFETY: PSDK's telemetry module is open.
         check(unsafe { sys::DjiFcSubscription_UnSubscribeTopic(T::ID) })?;
-        let state = T::state();
-        state.subscribed.store(false, Ordering::SeqCst);
+        *state.subscriber() = None;
         drop(state.callback.clear());
         Ok(())
     }
@@ -253,6 +261,7 @@ impl Telemetry {
     /// callback).
     #[doc(alias = "DjiFcSubscription_GetLatestValueOfTopic")]
     pub fn latest<T: Topic>(&self) -> Result<(T::Data, Timestamp)> {
+        subscribed::<T>()?;
         let size = u16::try_from(core::mem::size_of::<T::Data>()).expect("topic data fits u16");
         let mut data = T::Data::new_zeroed();
         let mut timestamp = Timestamp::default();
@@ -281,6 +290,16 @@ impl Drop for Telemetry {
     }
 }
 
+/// The state of `T`, if `T` holds its ID's subscription.
+fn subscribed<T: Topic>() -> Result<&'static topics::sealed::TopicState> {
+    let state = T::state();
+    if *state.subscriber() == Some(T::NAME) {
+        Ok(state)
+    } else {
+        Err(Error::NotSubscribed(T::NAME))
+    }
+}
+
 /// Closes the module and forgets all subscriptions. Called once per open
 /// module, by `close` or `drop`.
 fn deinit() -> Result<()> {
@@ -288,10 +307,10 @@ fn deinit() -> Result<()> {
     let result = check(unsafe { sys::DjiFcSubscription_DeInit() });
     // Also after a failure: PSDK's state is unknown then, and the module is
     // not used again (the token is gone).
-    topics::for_each_state(|state| {
-        state.subscribed.store(false, Ordering::SeqCst);
+    for state in topics::states() {
+        *state.subscriber() = None;
         drop(state.callback.clear());
-    });
+    }
     Ok(result?)
 }
 
@@ -345,5 +364,18 @@ mod tests {
         assert_eq!(unsafe { trampoline::<T>(bytes.as_ptr(), 16, &ts) }, 0);
 
         assert_eq!(*GOT.lock().unwrap(), vec![(1.5, 7)]);
+    }
+
+    /// The two topics DJI gives the same ID share their subscription state,
+    /// so they exclude each other. Fails if a PSDK version gives them
+    /// different IDs, and the docs on this need updating.
+    #[cfg(psdk_3_13)]
+    #[test]
+    fn topics_with_the_same_id_share_their_state() {
+        use topics::sealed::Sealed;
+        assert!(core::ptr::eq(
+            topic::ImuAttiNaviDataWithTimestamp::state(),
+            topic::GimbalAnglesOnPosNo1::state(),
+        ));
     }
 }
