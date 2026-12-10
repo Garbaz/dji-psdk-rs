@@ -5,14 +5,12 @@
 //! the bindings of the PSDK version in use, and that every data type can be
 //! read from bytes (`Topic::Data: FromBytes`).
 
-use super::Topic;
+use super::{RawCallback, Topic};
+use dji_psdk::ffi::CallbackSlot;
 use dji_psdk::sys;
-use sealed::TopicState;
 
 /// Not nameable outside the crate, which seals [`Topic`].
 pub(super) mod sealed {
-    use std::sync::{Mutex, MutexGuard, PoisonError};
-
     use crate::RawCallback;
     use dji_psdk::ffi::CallbackSlot;
 
@@ -20,36 +18,10 @@ pub(super) mod sealed {
         const ID: dji_psdk::sys::E_DjiFcSubscriptionTopic;
         const NAME: &'static str;
 
-        /// The state of the topic's PSDK ID, shared with any other topic
-        /// that has the same ID.
-        fn state() -> &'static TopicState {
-            &super::STATES[Self::ID as usize]
-        }
-    }
-
-    /// What the crate keeps per PSDK topic ID. PSDK subscribes by ID, so
-    /// topics that share one (DJI gives two the same ID from PSDK 3.13 on)
-    /// are subscribed one at a time.
-    pub struct TopicState {
-        /// The topic holding the subscription, if any. Only changed through
-        /// the single `Telemetry` handle.
-        subscriber: Mutex<Option<&'static str>>,
-        pub(crate) callback: CallbackSlot<RawCallback>,
-    }
-
-    impl TopicState {
-        pub(super) const fn new() -> Self {
-            Self {
-                subscriber: Mutex::new(None),
-                callback: CallbackSlot::new(),
-            }
-        }
-
-        pub(crate) fn subscriber(&self) -> MutexGuard<'_, Option<&'static str>> {
-            // Never held across code that can panic; recover regardless.
-            self.subscriber
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
+        /// The callback of the topic's PSDK ID, shared with any other topic
+        /// that has the same ID (only one of them is subscribed at a time).
+        fn callback() -> &'static CallbackSlot<RawCallback> {
+            &super::CALLBACKS[Self::ID as usize]
         }
     }
 }
@@ -58,11 +30,12 @@ pub(super) mod sealed {
 const ID_COUNT: usize =
     sys::E_DjiFcSubscriptionTopic_DJI_FC_SUBSCRIPTION_TOPIC_TOTAL_NUMBER as usize;
 
-static STATES: [TopicState; ID_COUNT] = [const { TopicState::new() }; ID_COUNT];
+/// One callback per PSDK topic ID, where the trampolines find them.
+static CALLBACKS: [CallbackSlot<RawCallback>; ID_COUNT] = [const { CallbackSlot::new() }; ID_COUNT];
 
-/// The state of every topic ID.
-pub(super) fn states() -> &'static [TopicState] {
-    &STATES
+/// The callbacks of all topic IDs.
+pub(super) fn callbacks() -> &'static [CallbackSlot<RawCallback>] {
+    &CALLBACKS
 }
 
 macro_rules! topics {

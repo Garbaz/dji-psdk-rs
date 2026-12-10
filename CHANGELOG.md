@@ -26,8 +26,9 @@ All notable changes to this project are documented here. The format is based on
   PSDK version cfgs relayed as `DEP_DJI_PSDK_*`.
 - `dji-psdk-telemetry`: PSDK's telemetry module: typed topics (`topic::Quaternion`, ...)
   with the data structs from `sys`, subscription with closures or for polling. Data is
-  decoded with zerocopy, without unsafe code. Subscriptions are tracked per PSDK topic ID, so
-  the two topics that share an ID from PSDK 3.13 on are subscribed one at a time.
+  decoded with zerocopy, without unsafe code. Subscriptions form a queue as in PSDK: only the
+  oldest can end on its own (`unsubscribe_oldest`), closing the module ends all. The
+  two topics that share an ID from PSDK 3.13 on are subscribed one at a time.
 - `dji-psdk`: `platform` module: registers the OS and hardware functions PSDK needs.
   OSAL, file system and sockets are built in (the OSAL and sockets in C, so that PSDK can
   cancel its threads soundly). UART, USB bulk, network and I2C are traits; `platform::linux`
