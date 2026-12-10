@@ -30,19 +30,16 @@ pub const PSDK_VERSION: &str = env!("DJI_PSDK_VERSION");
 mod tests {
     use super::*;
 
+    /// The build script picked the committed bindings of the SDK in use: the
+    /// version constants in them come from that SDK's headers.
     #[test]
     fn header_version_matches_selected_bindings() {
         let header = format!("{DJI_VERSION_MAJOR}.{DJI_VERSION_MINOR}.{DJI_VERSION_MODIFY}");
         assert_eq!(header, PSDK_VERSION);
     }
 
-    #[test]
-    fn success_code_is_zero() {
-        assert_eq!(DjiErrorCode_DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS, 0);
-    }
-
-    /// Proves the static library actually links: before any handler is
-    /// registered, the SDK must report no OSAL handler.
+    /// The build script links libpayloadsdk: calling into it works, and before
+    /// any handler is registered it reports none.
     #[test]
     fn links_against_libpayloadsdk() {
         let handler = unsafe { DjiPlatform_GetOsalHandler() };

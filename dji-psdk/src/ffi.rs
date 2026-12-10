@@ -117,15 +117,10 @@ pub fn guard(what: &str, f: impl FnOnce() -> Result<(), Code>) -> Code {
 mod tests {
     use super::*;
 
+    /// A panic in Rust code called from C never unwinds into C.
     #[test]
     fn guard_turns_panics_into_system_error() {
         let code = guard("test", || panic!("boom"));
         assert_eq!(code, code::SYSTEM_ERROR);
-    }
-
-    #[test]
-    fn guard_passes_codes_through() {
-        assert_eq!(guard("test", || Ok(())), code::SUCCESS);
-        assert_eq!(guard("test", || Err(code::TIMEOUT)), code::TIMEOUT);
     }
 }

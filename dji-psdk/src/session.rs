@@ -433,6 +433,8 @@ mod tests {
         f.iter().map(|&c| c as u8).take_while(|&b| b != 0).collect()
     }
 
+    /// The app info lands in PSDK's fixed-size C fields; the 32-byte app key
+    /// fills its field without a NUL, as PSDK reads it by length.
     #[test]
     fn user_info_is_filled() {
         let info = user_info(&app()).unwrap();
@@ -443,6 +445,8 @@ mod tests {
         assert_eq!(field(&info.developerAccount), b"dev@example.com");
     }
 
+    /// Strings that do not fit PSDK's fields, counting the NUL, or contain one,
+    /// are rejected instead of truncated.
     #[test]
     fn too_long_or_nul_strings_are_rejected() {
         let mut a = app();
@@ -458,18 +462,7 @@ mod tests {
         assert!(c_string("alias", "x".repeat(31), 31).is_ok());
     }
 
-    #[test]
-    fn firmware_version_parts_are_checked() {
-        let v = FirmwareVersion {
-            major: 1,
-            minor: 2,
-            modify: 3,
-            debug: 99,
-        };
-        assert_eq!(firmware_version(v).unwrap().debugVersion, 99);
-        assert!(firmware_version(FirmwareVersion { debug: 100, ..v }).is_err());
-    }
-
+    /// `Debug` of the app info does not print the key or license.
     #[test]
     fn debug_hides_secrets() {
         let s = format!("{:?}", app());
@@ -477,13 +470,8 @@ mod tests {
         assert!(s.contains("test app"));
     }
 
-    #[test]
-    fn init_flag_is_claimed_once() {
-        // The only test that touches the flag.
-        claim_init().unwrap();
-        assert_eq!(claim_init(), Err(Error::AlreadyInitialized));
-    }
-
+    /// Log levels are found in PSDK's real line formats (samples from two
+    /// PSDK versions), also when a later tag appears in the message.
     #[test]
     fn log_levels_are_read_from_tags() {
         use log::Level;

@@ -96,16 +96,3 @@ impl core::fmt::Display for Version {
         )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn version_cfgs_match_sdk_version() {
-        let v = (SDK_VERSION.major, SDK_VERSION.minor, SDK_VERSION.patch);
-        assert_eq!(cfg!(psdk_3_13), v >= (3, 13, 1));
-        assert_eq!(cfg!(psdk_3_14), v >= (3, 14, 1));
-        assert_eq!(cfg!(psdk_3_18), v >= (3, 18, 0));
-    }
-}

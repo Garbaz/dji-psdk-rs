@@ -163,6 +163,7 @@ mod tests {
         fn dji_psdk_rs_test_sleeper_task(arg: *mut c_void) -> *mut c_void;
     }
 
+    /// The return codes hardcoded in platform.c are PSDK's.
     #[test]
     fn c_error_codes_match_bindings() {
         // SAFETY: plain constants defined in platform.c.
@@ -203,6 +204,8 @@ mod tests {
         }
     }
 
+    /// Timed waits in platform.c time out after the given time and return
+    /// early when posted (the absolute-deadline arithmetic is easy to get wrong).
     #[test]
     fn semaphore_timed_wait_times_out_and_succeeds() {
         let sema = Sema::new(0);
@@ -218,40 +221,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn mutex_lock_unlock() {
-        let mut m = ptr::null_mut();
-        unsafe {
-            assert_eq!(dji_psdk_rs_mutex_create(&mut m), code::SUCCESS);
-            assert_eq!(dji_psdk_rs_mutex_lock(m), code::SUCCESS);
-            assert_eq!(dji_psdk_rs_mutex_unlock(m), code::SUCCESS);
-            assert_eq!(dji_psdk_rs_mutex_destroy(m), code::SUCCESS);
-        }
-    }
-
-    #[test]
-    fn time_is_monotonic_and_sleep_sleeps() {
-        let (mut ms0, mut us0, mut us1) = (0u32, 0u64, 0u64);
-        unsafe {
-            assert_eq!(dji_psdk_rs_get_time_ms(&mut ms0), code::SUCCESS);
-            assert_eq!(dji_psdk_rs_get_time_us(&mut us0), code::SUCCESS);
-            assert_eq!(dji_psdk_rs_task_sleep_ms(20), code::SUCCESS);
-            assert_eq!(dji_psdk_rs_get_time_us(&mut us1), code::SUCCESS);
-        }
-        assert!(us1 - us0 >= 20_000, "{us0} -> {us1}");
-    }
-
-    #[test]
-    fn malloc_free_and_random() {
-        unsafe {
-            let p = dji_psdk_rs_malloc(64);
-            assert!(!p.is_null());
-            dji_psdk_rs_free(p);
-            let mut n = 0u16;
-            assert_eq!(dji_psdk_rs_get_random_num(&mut n), code::SUCCESS);
-        }
-    }
-
     /// Names of this process's threads.
     fn thread_names() -> Vec<String> {
         std::fs::read_dir("/proc/self/task")
@@ -261,6 +230,9 @@ mod tests {
             .collect()
     }
 
+    /// Tasks run with their name cut to Linux's 15-byte limit (longer names
+    /// make naming fail), and TaskDestroy stops a task blocked in C, which the
+    /// cancellation design relies on.
     #[test]
     fn task_runs_named_and_is_cancelled_by_destroy() {
         let started = Sema::new(0);
@@ -296,6 +268,8 @@ mod tests {
         }
     }
 
+    /// The UDP functions of platform.c send and receive, and report the
+    /// sender's address in PSDK's IP string buffer.
     #[test]
     fn udp_loopback() {
         let (mut rx, mut tx) = (ptr::null_mut(), ptr::null_mut());

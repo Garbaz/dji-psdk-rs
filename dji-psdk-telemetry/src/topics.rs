@@ -199,6 +199,8 @@ mod tests {
         map
     }
 
+    /// The table lists every topic of the PSDK version in use, each with the
+    /// data type its documentation names.
     #[test]
     fn table_matches_bindings() {
         let expected = topics_in_bindings();

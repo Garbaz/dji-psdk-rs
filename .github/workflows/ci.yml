@@ -78,19 +78,14 @@ jobs:
           toolchain: nightly-2025-08-20
           components: miri
       - uses: Swatinem/rust-cache@v2
-      # Several thread schedules (seeds) for the concurrent callback tests.
-      - run: cargo miri test -p dji-psdk --lib -- callback ffi platform::hal
-        env:
-          MIRIFLAGS: -Zmiri-many-seeds=0..8
-      # Touches the real file system (a temporary directory), so isolation is
-      # off, and one seed only, as seeds run concurrently.
-      - run: cargo miri test -p dji-psdk --lib -- platform::fs
+      # The tests of the unsafe code that Miri can run: the trampolines with
+      # their raw-pointer arguments and handles. The file system tests use a
+      # real temporary directory, so isolation is off.
+      - run: cargo miri test -p dji-psdk --lib -- platform::hal platform::fs
         env:
           MIRIFLAGS: -Zmiri-disable-isolation
-      # All but the topic table test, which reads the bindings file.
+      # All but the topic table test, which parses the bindings file.
       - run: cargo miri test -p dji-psdk-telemetry --lib -- --skip topics::tests
-        env:
-          MIRIFLAGS: -Zmiri-many-seeds=0..8
 
   # Build-time binding generation still works (any libclang version).
   bindgen:

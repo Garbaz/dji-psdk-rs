@@ -180,8 +180,9 @@ mod tests {
         }
     }
 
-    /// The only test in this binary that registers with the real
-    /// libpayloadsdk (registration is process-wide).
+    /// PSDK accepts our handler tables and hands out our OSAL, which works when
+    /// called the way PSDK calls it. The only test in this binary that registers
+    /// with libpayloadsdk, as registration is process-wide.
     #[test]
     fn install_registers_handlers_with_psdk() {
         assert!(unsafe { sys::DjiPlatform_GetOsalHandler() }.is_null());

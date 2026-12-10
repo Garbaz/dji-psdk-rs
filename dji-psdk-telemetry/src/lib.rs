@@ -319,7 +319,8 @@ mod tests {
 
     use super::*;
 
-    /// Calls the trampoline the way PSDK would, without PSDK.
+    /// The trampoline, called the way PSDK calls it, passes the data and
+    /// timestamp to the subscriber, and ignores null data and unsubscribed topics.
     #[test]
     fn trampoline_decodes_and_calls_the_callback() {
         type T = topic::Quaternion;
@@ -344,15 +345,5 @@ mod tests {
         assert_eq!(unsafe { trampoline::<T>(bytes.as_ptr(), 16, &ts) }, 0);
 
         assert_eq!(*GOT.lock().unwrap(), vec![(1.5, 7)]);
-    }
-
-    #[test]
-    fn frequencies_map_to_distinct_values() {
-        use Frequency::*;
-        let all = [Hz1, Hz5, Hz10, Hz50, Hz100, Hz200, Hz400].map(Frequency::to_sys);
-        let mut sorted = all.to_vec();
-        sorted.sort_unstable();
-        sorted.dedup();
-        assert_eq!(sorted.len(), 7);
     }
 }

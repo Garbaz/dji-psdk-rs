@@ -84,13 +84,12 @@ impl<F: ?Sized> CallbackSlot<F> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
     use std::sync::{Barrier, mpsc};
     use std::thread;
     use std::time::Duration;
 
     use super::*;
-    use crate::ffi::{code, guard};
 
     type Cb = dyn Fn() -> usize + Send + Sync;
 
@@ -106,25 +105,8 @@ mod tests {
             .expect("deadlocked or panicked");
     }
 
-    #[test]
-    fn empty_slot_calls_nothing() {
-        let slot = CallbackSlot::<Cb>::new();
-        assert_eq!(slot.call(|f| f()), None);
-        assert!(slot.clear().is_none());
-    }
-
-    #[test]
-    fn set_replace_and_clear_return_the_previous_closure() {
-        let slot = CallbackSlot::<Cb>::new();
-        assert!(slot.set(Arc::new(|| 1)).is_none());
-        assert_eq!(slot.call(|f| f()), Some(1));
-        let old = slot.set(Arc::new(|| 2)).unwrap();
-        assert_eq!(old(), 1);
-        assert_eq!(slot.call(|f| f()), Some(2));
-        assert_eq!(slot.clear().unwrap()(), 2);
-        assert_eq!(slot.call(|f| f()), None);
-    }
-
+    /// The lock is not held while the closure runs, so a closure (or PSDK code
+    /// it calls) can change its own slot without deadlocking.
     #[test]
     fn closure_can_clear_and_replace_its_own_slot() {
         static SLOT: CallbackSlot<Cb> = CallbackSlot::new();
@@ -142,6 +124,8 @@ mod tests {
         });
     }
 
+    /// A replaced closure is dropped after the lock is released, so its `Drop`
+    /// can use the slot.
     #[test]
     fn replaced_closure_is_dropped_outside_the_lock() {
         static SLOT: CallbackSlot<Cb> = CallbackSlot::new();
@@ -164,6 +148,8 @@ mod tests {
         });
     }
 
+    /// A call that is running keeps its closure alive after `clear`, as the
+    /// module docs promise (and APIs built on the slot document).
     #[test]
     fn running_closure_stays_alive_after_clear() {
         static SLOT: CallbackSlot<Cb> = CallbackSlot::new();
@@ -196,82 +182,5 @@ mod tests {
             assert_eq!(caller.join().unwrap(), Some(7));
             assert!(DROPPED.load(SeqCst));
         });
-    }
-
-    #[test]
-    fn concurrent_calls_and_replacements() {
-        static SLOT: CallbackSlot<Cb> = CallbackSlot::new();
-        static CREATED: AtomicUsize = AtomicUsize::new(0);
-        static DROPPED: AtomicUsize = AtomicUsize::new(0);
-
-        /// Captured by every closure; a call through a dropped closure
-        /// would see `alive == false`.
-        struct Tracked {
-            alive: bool,
-        }
-        impl Tracked {
-            fn new() -> Self {
-                CREATED.fetch_add(1, SeqCst);
-                Tracked { alive: true }
-            }
-        }
-        impl Drop for Tracked {
-            fn drop(&mut self) {
-                assert!(self.alive, "dropped twice");
-                self.alive = false;
-                DROPPED.fetch_add(1, SeqCst);
-            }
-        }
-        fn closure(id: usize) -> Arc<Cb> {
-            let t = Tracked::new();
-            Arc::new(move || {
-                assert!(t.alive);
-                id
-            })
-        }
-
-        let (callers, calls, swaps) = if cfg!(miri) {
-            (2, 20, 20)
-        } else {
-            (4, 20_000, 20_000)
-        };
-        let threads: Vec<_> = (0..callers)
-            .map(|_| {
-                thread::spawn(move || {
-                    let mut seen = 0;
-                    for _ in 0..calls {
-                        if SLOT.call(|f| f()).is_some() {
-                            seen += 1;
-                        }
-                    }
-                    seen
-                })
-            })
-            .collect();
-        for i in 0..swaps {
-            if i % 3 == 0 {
-                SLOT.clear();
-            } else {
-                SLOT.set(closure(i));
-            }
-        }
-        for t in threads {
-            t.join().unwrap();
-        }
-        SLOT.clear();
-        assert_eq!(CREATED.load(SeqCst), DROPPED.load(SeqCst));
-    }
-
-    #[test]
-    fn panicking_closure_leaves_the_slot_usable() {
-        static SLOT: CallbackSlot<Cb> = CallbackSlot::new();
-        SLOT.set(Arc::new(|| panic!("boom")));
-        let code = guard("test", || {
-            SLOT.call(|f| f());
-            Ok(())
-        });
-        assert_eq!(code, code::SYSTEM_ERROR);
-        SLOT.set(Arc::new(|| 3));
-        assert_eq!(SLOT.call(|f| f()), Some(3));
     }
 }

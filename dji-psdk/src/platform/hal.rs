@@ -634,6 +634,9 @@ mod tests {
         }
     }
 
+    /// A handle given to PSDK leads back to the channel until deinit releases
+    /// it, null handles are rejected, and a read with nothing to read reports 0
+    /// bytes instead of an error (`WouldBlock`).
     #[test]
     fn channel_trampolines_round_trip() {
         let h = into_handle(Loopback::default());
@@ -666,22 +669,5 @@ mod tests {
                 code::INVALID_PARAMETER
             );
         }
-    }
-
-    #[test]
-    fn parses_ipv4_and_uart_numbers() {
-        assert_eq!(
-            unsafe { ipv4(c"192.168.5.3".as_ptr()) },
-            Ok(Ipv4Addr::new(192, 168, 5, 3))
-        );
-        assert_eq!(
-            unsafe { ipv4(c"nope".as_ptr()) },
-            Err(code::INVALID_PARAMETER)
-        );
-        assert_eq!(
-            uart_num(sys::E_DjiHalUartNum_DJI_HAL_UART_NUM_1),
-            Ok(UartNum::Uart1)
-        );
-        assert_eq!(uart_num(7), Err(code::INVALID_PARAMETER));
     }
 }

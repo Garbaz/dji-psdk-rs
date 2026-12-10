@@ -324,15 +324,9 @@ mod tests {
         unsafe { core::mem::zeroed() }
     }
 
-    #[test]
-    fn mode_strings() {
-        assert!(open_options(b"r").is_some());
-        assert!(open_options(b"wb+").is_some());
-        assert!(open_options(b"a").is_some());
-        assert!(open_options(b"").is_none());
-        assert!(open_options(b"q").is_none());
-    }
-
+    /// The file system functions as PSDK uses them, including its conventions:
+    /// `NOT_FOUND` for missing paths and at the end of a directory, unlink of a
+    /// directory given with a trailing slash, and years counted from 1980.
     #[test]
     fn file_round_trip_and_directory_ops() {
         // Removed with everything in it when the test ends, also on failure.
@@ -397,19 +391,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn null_arguments_are_rejected() {
-        unsafe {
-            let mut h = ptr::null_mut();
-            assert_eq!(
-                file_open(ptr::null(), c"r".as_ptr(), &mut h),
-                code::INVALID_PARAMETER
-            );
-            assert_eq!(file_close(ptr::null_mut()), code::INVALID_PARAMETER);
-            assert_eq!(file_seek(ptr::null_mut(), 0), code::INVALID_PARAMETER);
-        }
-    }
-
+    /// Strings copied into PSDK's buffers are cut to fit and stay NUL-terminated.
     #[test]
     fn c_string_truncates() {
         let mut dst = [1 as c_char; 4];

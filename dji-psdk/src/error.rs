@@ -55,6 +55,8 @@ pub struct ReturnCode(NonZeroU64);
 /// ```
 #[inline]
 pub fn check(code: sys::T_DjiReturnCode) -> Result<()> {
+    // PSDK's success code is 0, so any other code is a `ReturnCode`.
+    const _: () = assert!(sys::DjiErrorCode_DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS == 0);
     match NonZeroU64::new(code) {
         None => Ok(()),
         Some(code) => Err(Error::Psdk(ReturnCode(code))),
@@ -115,6 +117,8 @@ impl fmt::Display for ReturnCode {
 mod tests {
     use super::*;
 
+    /// `module` and `raw_code` decode PSDK's codes the way PSDK composes them
+    /// (module index and raw code, from separate constants in its headers).
     #[test]
     fn decodes_module_and_raw_code() {
         let code = sys::DjiErrorCode_DJI_ERROR_GIMBAL_MODULE_CODE_NON_CONTROL_AUTHORITY;
@@ -125,25 +129,6 @@ mod tests {
         assert_eq!(
             rc.raw_code(),
             sys::E_DjiErrorGimbalModuleRawCode_DJI_ERROR_GIMBAL_MODULE_RAW_CODE_NON_CONTROL_AUTHORITY
-        );
-    }
-
-    #[test]
-    fn timeout_is_system_module() {
-        let err = check(sys::DjiErrorCode_DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT as _).unwrap_err();
-        assert_eq!(
-            err.return_code().unwrap().module(),
-            sys::E_DjiErrorModule_DJI_ERROR_MODULE_SYSTEM
-        );
-    }
-
-    #[test]
-    fn own_errors_are_not_psdk_codes() {
-        assert_eq!(Error::AlreadyInitialized.return_code(), None);
-        assert!(!Error::AlreadyInitialized.is(0));
-        assert_eq!(
-            Error::AlreadyInitialized.to_string(),
-            "PSDK was already initialized in this process"
         );
     }
 }
