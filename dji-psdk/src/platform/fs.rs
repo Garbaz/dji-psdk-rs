@@ -335,8 +335,9 @@ mod tests {
 
     #[test]
     fn file_round_trip_and_directory_ops() {
-        let dir = std::env::temp_dir().join(format!("dji-psdk-fs-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        // Removed with everything in it when the test ends, also on failure.
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("root");
         let sub = dir.join("sub");
         let file_a = sub.join("a.bin");
         let file_b = sub.join("b.bin");
@@ -394,7 +395,6 @@ mod tests {
             assert_eq!(stat(c(&sub).as_ptr(), &mut info), code::NOT_FOUND);
             assert_eq!(unlink(c(&dir.join("missing")).as_ptr()), code::NOT_FOUND);
         }
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

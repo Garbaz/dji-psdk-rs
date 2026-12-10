@@ -191,7 +191,10 @@ fn generate_bindings(manifest_dir: &Path, include_dir: &Path, out_dir: &Path) ->
         .clang_args(["-ffreestanding", "-nostdlibinc"])
         .clang_arg(format!("-I{}", manifest_dir.join("libc-stubs").display()))
         // Only items declared in the SDK headers.
-        .allowlist_file(format!("{}/dji_.*\\.h", regex_escape(include_dir)))
+        .allowlist_file(format!(
+            "{}/dji_.*\\.h",
+            regex::escape(&include_dir.display().to_string())
+        ))
         // Keep the generated code compatible with the crate's MSRV.
         .rust_target(bindgen::RustTarget::stable(85, 0).unwrap())
         .derive_default(true)
@@ -234,12 +237,7 @@ fn download_sdk(manifest_dir: &Path, out_dir: &Path, versions: &[SdkVersion]) ->
 
     let lib_dir = out_dir.join(format!("psdk-{version}/{toolchain}"));
     let lib_file = lib_dir.join(format!("lib{LIB_NAME}.a"));
-    let sha256 = |bytes: &[u8]| -> String {
-        Sha256::digest(bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect()
-    };
+    let sha256 = |bytes: &[u8]| base16ct::lower::encode_string(&Sha256::digest(bytes));
 
     let cached = fs::read(&lib_file).ok().filter(|b| sha256(b) == expected);
     if cached.is_none() {
@@ -308,16 +306,4 @@ fn env_path(key: &str) -> Option<PathBuf> {
 fn canonicalize(p: &Path, what: &str) -> PathBuf {
     p.canonicalize()
         .unwrap_or_else(|e| panic!("PSDK {what} path `{}`: {e}", p.display()))
-}
-
-#[cfg(feature = "bindgen")]
-fn regex_escape(p: &Path) -> String {
-    let mut out = String::new();
-    for c in p.display().to_string().chars() {
-        if "\\.+*?()|[]{}^$".contains(c) {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
 }

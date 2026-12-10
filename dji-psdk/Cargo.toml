@@ -23,9 +23,13 @@ bindgen = ["dji-psdk-sys/bindgen"]
 dji-psdk-sys.workspace = true
 libc = "0.2"
 log = "0.4"
+thiserror = "2"
 # Default UART implementation. Without the default `libudev` feature: port
 # enumeration is not needed, and libudev would complicate cross-compiling.
 serialport = { version = "4", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
 
 [build-dependencies]
 # Compiles csrc/platform.c, the built-in OSAL (see src/platform/mod.rs).

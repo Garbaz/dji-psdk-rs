@@ -40,7 +40,6 @@
 mod topics;
 
 use core::cell::Cell;
-use core::fmt;
 use core::marker::PhantomData;
 use core::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -58,38 +57,16 @@ pub mod topic {
 pub type Result<T, E = Error> = core::result::Result<T, E>;
 
 /// Errors of the telemetry module.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     /// An error from PSDK or the core crate.
-    Psdk(dji_psdk::Error),
+    #[error(transparent)]
+    Psdk(#[from] dji_psdk::Error),
     /// The named topic is already subscribed. One subscription per topic
     /// keeps unsubscribing unambiguous, as PSDK unsubscribes by topic.
+    #[error("topic {0} is already subscribed")]
     AlreadySubscribed(&'static str),
-}
-
-impl From<dji_psdk::Error> for Error {
-    fn from(e: dji_psdk::Error) -> Self {
-        Error::Psdk(e)
-    }
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::Psdk(e) => e.fmt(f),
-            Error::AlreadySubscribed(topic) => write!(f, "topic {topic} is already subscribed"),
-        }
-    }
-}
-
-impl core::error::Error for Error {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Error::Psdk(e) => Some(e),
-            Error::AlreadySubscribed(_) => None,
-        }
-    }
 }
 
 /// A telemetry topic. Implemented by the types in [`topic`] only.

@@ -7,17 +7,20 @@ use crate::sys;
 pub type Result<T, E = Error> = core::result::Result<T, E>;
 
 /// Errors of the safe API.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     /// PSDK returned a non-success code.
-    Psdk(ReturnCode),
+    #[error(transparent)]
+    Psdk(#[from] ReturnCode),
     /// PSDK was already initialized in this process. PSDK keeps global state
     /// and cannot be torn down reliably, so it is initialized at most once
     /// per process, also if that attempt failed.
+    #[error("PSDK was already initialized in this process")]
     AlreadyInitialized,
     /// An argument does not fit PSDK's limits, e.g. a string that is longer
     /// than PSDK's buffer for it.
+    #[error("invalid argument: {0}")]
     InvalidArgument(String),
 }
 
@@ -34,26 +37,6 @@ impl Error {
             Error::Psdk(c) => Some(*c),
             _ => None,
         }
-    }
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::Psdk(code) => code.fmt(f),
-            Error::AlreadyInitialized => {
-                f.write_str("PSDK was already initialized in this process")
-            }
-            Error::InvalidArgument(msg) => write!(f, "invalid argument: {msg}"),
-        }
-    }
-}
-
-impl core::error::Error for Error {}
-
-impl From<ReturnCode> for Error {
-    fn from(code: ReturnCode) -> Self {
-        Error::Psdk(code)
     }
 }
 
@@ -113,6 +96,8 @@ impl fmt::Debug for ReturnCode {
             .finish()
     }
 }
+
+impl core::error::Error for ReturnCode {}
 
 impl fmt::Display for ReturnCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
