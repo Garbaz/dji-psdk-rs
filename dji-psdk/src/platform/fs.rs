@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 use super::handles::Handles;
-use super::io_code;
+use super::{front, io_code};
 use crate::ffi::{Code, code, guard};
 use crate::sys::{self, T_DjiDirHandle, T_DjiFileHandle, T_DjiFileInfo, T_DjiTime};
 use crate::{Result, check};
@@ -41,44 +41,36 @@ fronts! {
 }
 
 pub(super) fn install() -> Result<()> {
-    set_fronts();
-    let handler = sys::T_DjiFileSystemHandler {
-        FileOpen: Some(dji_psdk_rs_file_open),
-        FileClose: Some(dji_psdk_rs_file_close),
-        FileWrite: Some(dji_psdk_rs_file_write),
-        FileRead: Some(dji_psdk_rs_file_read),
-        FileSeek: Some(dji_psdk_rs_file_seek),
-        FileSync: Some(dji_psdk_rs_file_sync),
-        DirOpen: Some(dji_psdk_rs_dir_open),
-        DirClose: Some(dji_psdk_rs_dir_close),
-        DirRead: Some(dji_psdk_rs_dir_read),
-        Mkdir: Some(dji_psdk_rs_mkdir),
-        Unlink: Some(dji_psdk_rs_unlink),
-        Rename: Some(dji_psdk_rs_rename),
-        Stat: Some(dji_psdk_rs_stat),
-    };
+    let handler = handler();
     // SAFETY: PSDK copies the table; the functions stay valid forever.
     check(unsafe { sys::DjiPlatform_RegFileSystemHandler(&handler) })
 }
 
-/// Sets the Rust functions behind the C fronts. The functions are not
-/// generic, so setting them again changes nothing.
-pub(super) fn set_fronts() {
-    // SAFETY: the setters only store the function pointers.
-    unsafe {
-        dji_psdk_rs_set_file_open(file_open);
-        dji_psdk_rs_set_file_close(file_close);
-        dji_psdk_rs_set_file_write(file_write);
-        dji_psdk_rs_set_file_read(file_read);
-        dji_psdk_rs_set_file_seek(file_seek);
-        dji_psdk_rs_set_file_sync(file_sync);
-        dji_psdk_rs_set_dir_open(dir_open);
-        dji_psdk_rs_set_dir_close(dir_close);
-        dji_psdk_rs_set_dir_read(dir_read);
-        dji_psdk_rs_set_mkdir(mkdir);
-        dji_psdk_rs_set_unlink(unlink);
-        dji_psdk_rs_set_rename(rename);
-        dji_psdk_rs_set_stat(stat);
+/// Returns the handler table, with the Rust functions behind its fronts set.
+/// The functions are not generic, so setting them again changes nothing.
+pub(super) fn handler() -> sys::T_DjiFileSystemHandler {
+    sys::T_DjiFileSystemHandler {
+        FileOpen: front(dji_psdk_rs_set_file_open, file_open, dji_psdk_rs_file_open),
+        FileClose: front(
+            dji_psdk_rs_set_file_close,
+            file_close,
+            dji_psdk_rs_file_close,
+        ),
+        FileWrite: front(
+            dji_psdk_rs_set_file_write,
+            file_write,
+            dji_psdk_rs_file_write,
+        ),
+        FileRead: front(dji_psdk_rs_set_file_read, file_read, dji_psdk_rs_file_read),
+        FileSeek: front(dji_psdk_rs_set_file_seek, file_seek, dji_psdk_rs_file_seek),
+        FileSync: front(dji_psdk_rs_set_file_sync, file_sync, dji_psdk_rs_file_sync),
+        DirOpen: front(dji_psdk_rs_set_dir_open, dir_open, dji_psdk_rs_dir_open),
+        DirClose: front(dji_psdk_rs_set_dir_close, dir_close, dji_psdk_rs_dir_close),
+        DirRead: front(dji_psdk_rs_set_dir_read, dir_read, dji_psdk_rs_dir_read),
+        Mkdir: front(dji_psdk_rs_set_mkdir, mkdir, dji_psdk_rs_mkdir),
+        Unlink: front(dji_psdk_rs_set_unlink, unlink, dji_psdk_rs_unlink),
+        Rename: front(dji_psdk_rs_set_rename, rename, dji_psdk_rs_rename),
+        Stat: front(dji_psdk_rs_set_stat, stat, dji_psdk_rs_stat),
     }
 }
 

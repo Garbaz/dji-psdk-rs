@@ -390,7 +390,7 @@ mod tests {
     /// so without their C fronts the cancel would stay pending forever.
     #[test]
     fn destroy_stops_a_task_polling_rust_handlers() {
-        crate::platform::fs::set_fronts();
+        crate::platform::fs::handler();
         let started = Sema::new(0);
         let mut task = ptr::null_mut();
         // SAFETY: the semaphore and the out pointer outlive the call, and the

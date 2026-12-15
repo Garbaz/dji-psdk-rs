@@ -29,8 +29,10 @@
 //! that PSDK stops between calls stops before its next call.
 //!
 //! PSDK may use an object after closing it, such as reading from a port it
-//! has closed. The call then fails, and the object is dropped once no call
-//! uses it anymore.
+//! has closed. A call that is running when PSDK closes the object keeps
+//! using it, and the object is dropped when that call returns. A later call
+//! with the closed handle fails, or reaches an object that PSDK has opened
+//! since, like a reused file descriptor in C.
 //!
 //! A panic in a trait method is logged with the [`log`] crate and reported
 //! to PSDK as an error code. PSDK keeps running.
@@ -51,7 +53,11 @@
 //   guarded, and the jump happens only at the boundary, after the Rust
 //   frames have returned. Here that boundary is a C frame, as the C-unwind
 //   RFC (2945) leaves forced unwinding even through Rust frames without
-//   destructors unspecified.
+//   destructors unspecified. A front can also run below Rust frames, when a
+//   Rust callback on a PSDK task calls into PSDK and PSDK calls a handler.
+//   The callback's `guard` has disabled cancellation there, so
+//   `pthread_testcancel` does nothing, and the cancel takes effect at the
+//   task's next cancellation point.
 //
 // PSDK documents nothing about handle lifetimes, and its link task reads a
 // UART handle while PSDK closes and reopens the port. So handles are keys
@@ -69,10 +75,20 @@ macro_rules! fronts {
                 $(#[$attr])*
                 fn $front($(_: $ty),*) -> crate::ffi::Code;
                 $(#[$attr])*
-                fn $set(rust: unsafe extern "C" fn($($ty),*) -> crate::ffi::Code);
+                safe fn $set(rust: unsafe extern "C" fn($($ty),*) -> crate::ffi::Code);
             )*
         }
     };
+}
+
+/// Sets the Rust function behind a C front and returns the front, for a
+/// handler table.
+// Taking the setter, the Rust function and the front together means a front
+// is never registered before its Rust function is set. A front whose function
+// is unset would call a null pointer.
+fn front<F>(set: extern "C" fn(F), rust: F, front: F) -> Option<F> {
+    set(rust);
+    Some(front)
 }
 
 mod fs;

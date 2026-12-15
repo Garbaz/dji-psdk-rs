@@ -19,7 +19,7 @@ All notable changes to this project are documented here. The format is based on
   handlers, which run with thread cancellation disabled, and it kept reading the freed port.
   PSDK now calls the hardware and file system handlers through C functions that let a pending
   cancel take effect before each call. Handles given to PSDK are keys instead of pointers, so a
-  handle used after closing fails instead of reaching freed memory.
+  handle used after closing can no longer reach freed memory.
 
 ## [0.1.0] - 2026-12-10
 

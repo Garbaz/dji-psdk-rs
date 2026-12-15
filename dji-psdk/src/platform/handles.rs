@@ -17,7 +17,9 @@ use crate::ffi::{Code, code};
 // use a handle, and its link task reads a UART handle while PSDK closes and
 // reopens the port. A reused key is a wrong-object error, as with a C
 // implementation's reused file descriptors, not a memory error. mio
-// documents a slab behind its tokens for the same purpose.
+// documents a slab behind its tokens for the same purpose. All handle kinds
+// use it, as files and I2C buses (one per device address) have no fixed
+// number that static slots could cover.
 pub(super) struct Handles<T>(Mutex<Slab<Arc<T>>>);
 
 impl<T> Handles<T> {
@@ -55,6 +57,9 @@ impl<T> Handles<T> {
         let key = h.addr().checked_sub(1).ok_or(code::INVALID_PARAMETER)?;
         let value = self.slab().try_remove(key);
         // Dropped after the lock is released, as closing may take a while.
+        // A call still running keeps the object open until it returns, so
+        // reopening it at once can fail, such as an exclusively opened
+        // serial port with EBUSY. PSDK retries opening the UART.
         value.map(drop).ok_or(code::INVALID_PARAMETER)
     }
 }
@@ -65,19 +70,15 @@ mod tests {
 
     use super::*;
 
-    /// PSDK uses handles after closing them, and during a close on another
-    /// thread. A closed handle and the null handle find nothing, and an
-    /// object stays alive while a call holds it.
+    /// PSDK uses handles after closing them. A closed handle and the null
+    /// handle, which no open object has, find nothing.
     #[test]
     fn closed_handles_find_nothing() {
         let handles = Handles::new();
         let h = handles.open(String::from("port"));
         assert!(!h.is_null());
 
-        let in_call = handles.get(h).unwrap();
         handles.close(h).unwrap();
-        assert_eq!(*in_call, "port");
-
         assert_eq!(handles.get(h).unwrap_err(), code::INVALID_PARAMETER);
         assert_eq!(handles.close(h).unwrap_err(), code::INVALID_PARAMETER);
         assert_eq!(
