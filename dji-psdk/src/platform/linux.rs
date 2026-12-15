@@ -110,6 +110,7 @@ impl Write for &SerialPort {
 /// One USB bulk channel of a FunctionFS gadget: its descriptor values and
 /// the endpoint files under the FunctionFS mount.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FfsChannel {
     pub info: UsbBulkChannelInfo,
     /// Endpoint file for data to the aircraft, e.g. `/dev/usb-ffs/bulk1/ep1`.

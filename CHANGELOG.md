@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `serde` feature in `dji-psdk` and `dji-psdk-telemetry`: `Serialize` and `Deserialize` for
+  `AppInfo`, `FirmwareVersion`, `Version`, `UsbId`, `UsbBulkChannelInfo`, `UsbBulkDeviceInfo`,
+  `FfsChannel` and `Frequency`.
+
 ## [0.1.0] - 2026-12-10
 
 Initial release of `dji-psdk-sys`, `dji-psdk` and `dji-psdk-telemetry`.
