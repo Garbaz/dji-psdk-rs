@@ -207,7 +207,7 @@ dependencies = [
 
 [[package]]
 name = "dji-psdk"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cc",
  "dji-psdk-sys",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "dji-psdk-sys"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base16ct",
  "bindgen",
@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "dji-psdk-telemetry"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dji-psdk",
  "log",

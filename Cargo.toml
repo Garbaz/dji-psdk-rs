@@ -3,7 +3,7 @@ resolver = "3"
 members = ["dji-psdk-sys", "dji-psdk", "dji-psdk-telemetry"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
@@ -14,5 +14,5 @@ repository = "https://github.com/Garbaz/dji-psdk-rs"
 undocumented_unsafe_blocks = "warn"
 
 [workspace.dependencies]
-dji-psdk-sys = { path = "dji-psdk-sys", version = "0.1.0" }
-dji-psdk = { path = "dji-psdk", version = "0.1.0" }
+dji-psdk-sys = { path = "dji-psdk-sys", version = "0.1.1" }
+dji-psdk = { path = "dji-psdk", version = "0.1.1" }
