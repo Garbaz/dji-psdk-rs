@@ -82,7 +82,7 @@ jobs:
       # The tests of the unsafe code that Miri can run: the trampolines with
       # their raw-pointer arguments and handles. The file system tests use a
       # real temporary directory, so isolation is off.
-      - run: cargo miri test -p dji-psdk --lib -- platform::hal platform::fs
+      - run: cargo miri test -p dji-psdk --lib -- platform::handles platform::hal platform::fs
         env:
           MIRIFLAGS: -Zmiri-disable-isolation
       - run: cargo miri test -p dji-psdk-telemetry --lib

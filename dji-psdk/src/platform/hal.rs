@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 #[cfg(psdk_3_13)]
 use std::sync::{Mutex, PoisonError};
 
-use self::shared::Shared;
+use super::handles::Handles;
 use super::io_code;
 use crate::ffi::{Code, code, guard};
 use crate::sys;
@@ -224,9 +224,15 @@ pub trait I2c: Send + Sync + 'static {
 // ---- Trampolines -----------------------------------------------------------
 //
 // PSDK's callbacks carry no user data, so each implementation is stored in a
-// static and the trampolines are generic over its type. Handles are boxed
-// objects whose lifetime PSDK controls, as with C implementations: created by
-// the *Init function, freed by the matching *DeInit.
+// static, together with the objects it opened, and the trampolines are
+// generic over its type. PSDK calls them through C fronts (`fronts!`), and
+// refers to open objects by handles (`Handles`).
+
+/// An installed implementation and the objects it opened.
+struct Installed<T, O> {
+    imp: T,
+    handles: Handles<O>,
+}
 
 type Slot = OnceLock<Box<dyn Any + Send + Sync>>;
 
@@ -236,45 +242,24 @@ static NETWORK: Slot = OnceLock::new();
 #[cfg(psdk_3_13)]
 static I2C: Slot = OnceLock::new();
 
-fn store<T: Send + Sync + 'static>(slot: &Slot, value: T) {
-    if slot.set(Box::new(value)).is_err() {
+fn store<T, O>(slot: &Slot, imp: T)
+where
+    T: Send + Sync + 'static,
+    O: Send + Sync + 'static,
+{
+    let installed = Installed::<T, O> {
+        imp,
+        handles: Handles::new(),
+    };
+    if slot.set(Box::new(installed)).is_err() {
         unreachable!("Platform::install runs once");
     }
 }
 
-fn load<T: 'static>(slot: &'static Slot) -> &'static T {
+fn load<T: 'static, O: 'static>(slot: &'static Slot) -> &'static Installed<T, O> {
     slot.get()
         .and_then(|b| b.downcast_ref())
         .expect("platform implementation not installed")
-}
-
-fn into_handle<T>(value: T) -> *mut c_void {
-    Box::into_raw(Box::new(value)).cast()
-}
-
-/// Returns the value behind handle `h`.
-///
-/// # Safety
-///
-/// `h` must be null or come from `into_handle::<T>`, and must not be
-/// released during `'a`.
-unsafe fn handle<'a, T>(h: *mut c_void) -> Result<&'a T, Code> {
-    // SAFETY: by the caller.
-    unsafe { h.cast::<T>().as_ref() }.ok_or(code::INVALID_PARAMETER)
-}
-
-/// Drops the value behind handle `h`.
-///
-/// # Safety
-///
-/// As for [`handle`]. `h` is invalid afterwards.
-unsafe fn release<T>(h: *mut c_void) -> Result<(), Code> {
-    if h.is_null() {
-        return Err(code::INVALID_PARAMETER);
-    }
-    // SAFETY: by the caller.
-    drop(unsafe { Box::from_raw(h.cast::<T>()) });
-    Ok(())
 }
 
 /// Returns the out parameter `p` as a reference.
@@ -331,6 +316,49 @@ fn transferred(what: &str, r: io::Result<usize>) -> Result<u32, Code> {
     }
 }
 
+/// Reads from the channel behind handle `h` into `buf`, for PSDK's
+/// `*ReadData`.
+///
+/// # Safety
+///
+/// `buf` must be null or valid for writes of `len` bytes, and `real_len`
+/// null or valid for writes, during the call.
+unsafe fn channel_read<C: Channel>(
+    handles: &Handles<C>,
+    what: &str,
+    h: *mut c_void,
+    buf: *mut u8,
+    len: u32,
+    real_len: *mut u32,
+) -> Result<(), Code> {
+    let channel = handles.get(h)?;
+    // SAFETY: by the caller.
+    let (buf, real_len) = unsafe { (out_buf(buf, len)?, out(real_len)?) };
+    *real_len = transferred(what, channel.read(buf))?;
+    Ok(())
+}
+
+/// Writes `buf` to the channel behind handle `h`, for PSDK's `*WriteData`.
+///
+/// # Safety
+///
+/// `buf` must be null or valid for reads of `len` bytes, and `real_len` null
+/// or valid for writes, during the call.
+unsafe fn channel_write<C: Channel>(
+    handles: &Handles<C>,
+    what: &str,
+    h: *mut c_void,
+    buf: *const u8,
+    len: u32,
+    real_len: *mut u32,
+) -> Result<(), Code> {
+    let channel = handles.get(h)?;
+    // SAFETY: by the caller.
+    let (buf, real_len) = unsafe { (in_buf(buf, len)?, out(real_len)?) };
+    *real_len = transferred(what, channel.write(buf))?;
+    Ok(())
+}
+
 fn uart_num(raw: sys::E_DjiHalUartNum) -> Result<UartNum, Code> {
     match raw {
         sys::E_DjiHalUartNum_DJI_HAL_UART_NUM_0 => Ok(UartNum::Uart0),
@@ -382,20 +410,75 @@ unsafe fn ipv4(p: *const c_char) -> Result<Ipv4Addr, Code> {
         .ok_or(code::INVALID_PARAMETER)
 }
 
+fronts! {
+    dji_psdk_rs_uart_init, dji_psdk_rs_set_uart_init:
+        fn(sys::E_DjiHalUartNum, u32, *mut sys::T_DjiUartHandle);
+    dji_psdk_rs_uart_deinit, dji_psdk_rs_set_uart_deinit: fn(sys::T_DjiUartHandle);
+    dji_psdk_rs_uart_write, dji_psdk_rs_set_uart_write:
+        fn(sys::T_DjiUartHandle, *const u8, u32, *mut u32);
+    dji_psdk_rs_uart_read, dji_psdk_rs_set_uart_read:
+        fn(sys::T_DjiUartHandle, *mut u8, u32, *mut u32);
+    dji_psdk_rs_uart_status, dji_psdk_rs_set_uart_status:
+        fn(sys::E_DjiHalUartNum, *mut sys::T_DjiUartStatus);
+    #[cfg(psdk_3_13)]
+    dji_psdk_rs_uart_device_info, dji_psdk_rs_set_uart_device_info:
+        fn(*mut sys::T_DjiHalUartDeviceInfo);
+
+    dji_psdk_rs_usb_bulk_init, dji_psdk_rs_set_usb_bulk_init:
+        fn(sys::T_DjiHalUsbBulkInfo, *mut sys::T_DjiUsbBulkHandle);
+    dji_psdk_rs_usb_bulk_deinit, dji_psdk_rs_set_usb_bulk_deinit: fn(sys::T_DjiUsbBulkHandle);
+    dji_psdk_rs_usb_bulk_write, dji_psdk_rs_set_usb_bulk_write:
+        fn(sys::T_DjiUsbBulkHandle, *const u8, u32, *mut u32);
+    dji_psdk_rs_usb_bulk_read, dji_psdk_rs_set_usb_bulk_read:
+        fn(sys::T_DjiUsbBulkHandle, *mut u8, u32, *mut u32);
+    dji_psdk_rs_usb_bulk_device_info, dji_psdk_rs_set_usb_bulk_device_info:
+        fn(*mut sys::T_DjiHalUsbBulkDeviceInfo);
+
+    dji_psdk_rs_network_init, dji_psdk_rs_set_network_init:
+        fn(*const c_char, *const c_char, *mut sys::T_DjiNetworkHandle);
+    dji_psdk_rs_network_deinit, dji_psdk_rs_set_network_deinit: fn(sys::T_DjiNetworkHandle);
+    dji_psdk_rs_network_device_info, dji_psdk_rs_set_network_device_info:
+        fn(*mut sys::T_DjiHalNetworkDeviceInfo);
+
+    #[cfg(psdk_3_13)]
+    dji_psdk_rs_i2c_init, dji_psdk_rs_set_i2c_init:
+        fn(sys::T_DjiHalI2cConfig, *mut sys::T_DjiI2cHandle);
+    #[cfg(psdk_3_13)]
+    dji_psdk_rs_i2c_deinit, dji_psdk_rs_set_i2c_deinit: fn(sys::T_DjiI2cHandle);
+    #[cfg(psdk_3_13)]
+    dji_psdk_rs_i2c_write, dji_psdk_rs_set_i2c_write:
+        fn(sys::T_DjiI2cHandle, u16, *const u8, u32, *mut u32);
+    #[cfg(psdk_3_13)]
+    dji_psdk_rs_i2c_read, dji_psdk_rs_set_i2c_read:
+        fn(sys::T_DjiI2cHandle, u16, *mut u8, u32, *mut u32);
+}
+
 // UART
+
+type UartState<U> = Installed<U, <U as Uart>::Port>;
 
 pub(super) fn install_uart<U: Uart>(uart: U) -> Result<()> {
     #[cfg(psdk_3_13)]
     let device_info = uart.usb_device_info();
-    store(&UART, uart);
-    let handler = sys::T_DjiHalUartHandler {
-        UartInit: Some(uart_init::<U>),
-        UartDeInit: Some(uart_deinit::<U>),
-        UartWriteData: Some(uart_write::<U>),
-        UartReadData: Some(uart_read::<U>),
-        UartGetStatus: Some(uart_status::<U>),
+    store::<U, U::Port>(&UART, uart);
+    // SAFETY: the setters only store the function pointers.
+    unsafe {
+        dji_psdk_rs_set_uart_init(uart_init::<U>);
+        dji_psdk_rs_set_uart_deinit(uart_deinit::<U>);
+        dji_psdk_rs_set_uart_write(uart_write::<U>);
+        dji_psdk_rs_set_uart_read(uart_read::<U>);
+        dji_psdk_rs_set_uart_status(uart_status::<U>);
         #[cfg(psdk_3_13)]
-        UartGetDeviceInfo: device_info.map(|_| uart_device_info::<U> as _),
+        dji_psdk_rs_set_uart_device_info(uart_device_info::<U>);
+    }
+    let handler = sys::T_DjiHalUartHandler {
+        UartInit: Some(dji_psdk_rs_uart_init),
+        UartDeInit: Some(dji_psdk_rs_uart_deinit),
+        UartWriteData: Some(dji_psdk_rs_uart_write),
+        UartReadData: Some(dji_psdk_rs_uart_read),
+        UartGetStatus: Some(dji_psdk_rs_uart_status),
+        #[cfg(psdk_3_13)]
+        UartGetDeviceInfo: device_info.map(|_| dji_psdk_rs_uart_device_info as _),
     };
     // SAFETY: PSDK copies the table; the functions stay valid forever.
     check(unsafe { sys::DjiPlatform_RegHalUartHandler(&handler) })
@@ -410,17 +493,21 @@ unsafe extern "C" fn uart_init<U: Uart>(
         // SAFETY: PSDK passes a valid out pointer.
         let h = unsafe { out(h)? };
         let num = uart_num(num)?;
-        let port = load::<U>(&UART)
+        let uart: &UartState<U> = load(&UART);
+        let port = uart
+            .imp
             .open(num, baud_rate)
             .map_err(|e| io_code(&format!("opening {num:?} at {baud_rate} baud"), &e))?;
-        *h = into_handle(port);
+        *h = uart.handles.open(port);
         Ok(())
     })
 }
 
 unsafe extern "C" fn uart_deinit<U: Uart>(h: sys::T_DjiUartHandle) -> Code {
-    // SAFETY: created by `uart_init`; PSDK closes each handle once.
-    guard("UartDeInit", || unsafe { release::<U::Port>(h) })
+    guard("UartDeInit", || {
+        let uart: &UartState<U> = load(&UART);
+        uart.handles.close(h)
+    })
 }
 
 unsafe extern "C" fn uart_write<U: Uart>(
@@ -430,11 +517,9 @@ unsafe extern "C" fn uart_write<U: Uart>(
     real_len: *mut u32,
 ) -> Code {
     guard("UartWriteData", || {
-        // SAFETY: PSDK passes an open handle and valid buffers.
-        let (port, buf, real_len) =
-            unsafe { (handle::<U::Port>(h)?, in_buf(buf, len)?, out(real_len)?) };
-        *real_len = transferred("UART write", port.write(buf))?;
-        Ok(())
+        let uart: &UartState<U> = load(&UART);
+        // SAFETY: PSDK passes valid buffers.
+        unsafe { channel_write(&uart.handles, "UART write", h, buf, len, real_len) }
     })
 }
 
@@ -445,11 +530,9 @@ unsafe extern "C" fn uart_read<U: Uart>(
     real_len: *mut u32,
 ) -> Code {
     guard("UartReadData", || {
-        // SAFETY: PSDK passes an open handle and valid buffers.
-        let (port, buf, real_len) =
-            unsafe { (handle::<U::Port>(h)?, out_buf(buf, len)?, out(real_len)?) };
-        *real_len = transferred("UART read", port.read(buf))?;
-        Ok(())
+        let uart: &UartState<U> = load(&UART);
+        // SAFETY: PSDK passes valid buffers.
+        unsafe { channel_read(&uart.handles, "UART read", h, buf, len, real_len) }
     })
 }
 
@@ -460,7 +543,8 @@ unsafe extern "C" fn uart_status<U: Uart>(
     guard("UartGetStatus", || {
         // SAFETY: PSDK passes a valid out pointer.
         let status = unsafe { out(status)? };
-        status.isConnect = load::<U>(&UART).is_connected(uart_num(num)?);
+        let uart: &UartState<U> = load(&UART);
+        status.isConnect = uart.imp.is_connected(uart_num(num)?);
         Ok(())
     })
 }
@@ -470,7 +554,8 @@ unsafe extern "C" fn uart_device_info<U: Uart>(info: *mut sys::T_DjiHalUartDevic
     guard("UartGetDeviceInfo", || {
         // SAFETY: PSDK passes a valid out pointer.
         let info = unsafe { out(info)? };
-        let id = load::<U>(&UART).usb_device_info().ok_or(code::NONSUPPORT)?;
+        let uart: &UartState<U> = load(&UART);
+        let id = uart.imp.usb_device_info().ok_or(code::NONSUPPORT)?;
         info.vid = id.vid;
         info.pid = id.pid;
         Ok(())
@@ -479,14 +564,24 @@ unsafe extern "C" fn uart_device_info<U: Uart>(info: *mut sys::T_DjiHalUartDevic
 
 // USB bulk
 
+type UsbBulkState<B> = Installed<B, <B as UsbBulk>::Channel>;
+
 pub(super) fn install_usb_bulk<B: UsbBulk>(usb_bulk: B) -> Result<()> {
-    store(&USB_BULK, usb_bulk);
+    store::<B, B::Channel>(&USB_BULK, usb_bulk);
+    // SAFETY: the setters only store the function pointers.
+    unsafe {
+        dji_psdk_rs_set_usb_bulk_init(usb_bulk_init::<B>);
+        dji_psdk_rs_set_usb_bulk_deinit(usb_bulk_deinit::<B>);
+        dji_psdk_rs_set_usb_bulk_write(usb_bulk_write::<B>);
+        dji_psdk_rs_set_usb_bulk_read(usb_bulk_read::<B>);
+        dji_psdk_rs_set_usb_bulk_device_info(usb_bulk_device_info::<B>);
+    }
     let handler = sys::T_DjiHalUsbBulkHandler {
-        UsbBulkInit: Some(usb_bulk_init::<B>),
-        UsbBulkDeInit: Some(usb_bulk_deinit::<B>),
-        UsbBulkWriteData: Some(usb_bulk_write::<B>),
-        UsbBulkReadData: Some(usb_bulk_read::<B>),
-        UsbBulkGetDeviceInfo: Some(usb_bulk_device_info::<B>),
+        UsbBulkInit: Some(dji_psdk_rs_usb_bulk_init),
+        UsbBulkDeInit: Some(dji_psdk_rs_usb_bulk_deinit),
+        UsbBulkWriteData: Some(dji_psdk_rs_usb_bulk_write),
+        UsbBulkReadData: Some(dji_psdk_rs_usb_bulk_read),
+        UsbBulkGetDeviceInfo: Some(dji_psdk_rs_usb_bulk_device_info),
     };
     // SAFETY: PSDK copies the table; the functions stay valid forever.
     check(unsafe { sys::DjiPlatform_RegHalUsbBulkHandler(&handler) })
@@ -520,17 +615,21 @@ unsafe extern "C" fn usb_bulk_init<B: UsbBulk>(
             vid: info.vid,
             pid: info.pid,
         });
-        let ch = load::<B>(&USB_BULK)
+        let usb: &UsbBulkState<B> = load(&USB_BULK);
+        let ch = usb
+            .imp
             .open(channel, host)
             .map_err(|e| io_code(&format!("opening USB bulk channel {channel:?}"), &e))?;
-        *h = into_handle(ch);
+        *h = usb.handles.open(ch);
         Ok(())
     })
 }
 
 unsafe extern "C" fn usb_bulk_deinit<B: UsbBulk>(h: sys::T_DjiUsbBulkHandle) -> Code {
-    // SAFETY: created by `usb_bulk_init`; PSDK closes each handle once.
-    guard("UsbBulkDeInit", || unsafe { release::<B::Channel>(h) })
+    guard("UsbBulkDeInit", || {
+        let usb: &UsbBulkState<B> = load(&USB_BULK);
+        usb.handles.close(h)
+    })
 }
 
 unsafe extern "C" fn usb_bulk_write<B: UsbBulk>(
@@ -540,11 +639,9 @@ unsafe extern "C" fn usb_bulk_write<B: UsbBulk>(
     real_len: *mut u32,
 ) -> Code {
     guard("UsbBulkWriteData", || {
-        // SAFETY: PSDK passes an open handle and valid buffers.
-        let (ch, buf, real_len) =
-            unsafe { (handle::<B::Channel>(h)?, in_buf(buf, len)?, out(real_len)?) };
-        *real_len = transferred("USB bulk write", ch.write(buf))?;
-        Ok(())
+        let usb: &UsbBulkState<B> = load(&USB_BULK);
+        // SAFETY: PSDK passes valid buffers.
+        unsafe { channel_write(&usb.handles, "USB bulk write", h, buf, len, real_len) }
     })
 }
 
@@ -555,11 +652,9 @@ unsafe extern "C" fn usb_bulk_read<B: UsbBulk>(
     real_len: *mut u32,
 ) -> Code {
     guard("UsbBulkReadData", || {
-        // SAFETY: PSDK passes an open handle and valid buffers.
-        let (ch, buf, real_len) =
-            unsafe { (handle::<B::Channel>(h)?, out_buf(buf, len)?, out(real_len)?) };
-        *real_len = transferred("USB bulk read", ch.read(buf))?;
-        Ok(())
+        let usb: &UsbBulkState<B> = load(&USB_BULK);
+        // SAFETY: PSDK passes valid buffers.
+        unsafe { channel_read(&usb.handles, "USB bulk read", h, buf, len, real_len) }
     })
 }
 
@@ -569,7 +664,8 @@ unsafe extern "C" fn usb_bulk_device_info<B: UsbBulk>(
     guard("UsbBulkGetDeviceInfo", || {
         // SAFETY: PSDK passes a valid out pointer.
         let info = unsafe { out(info)? };
-        let d = load::<B>(&USB_BULK).device_info();
+        let usb: &UsbBulkState<B> = load(&USB_BULK);
+        let d = usb.imp.device_info();
         info.vid = d.id.vid;
         info.pid = d.id.pid;
         // PSDK before 3.13 has only two channels.
@@ -582,12 +678,20 @@ unsafe extern "C" fn usb_bulk_device_info<B: UsbBulk>(
 
 // Network
 
+type NetworkState<N> = Installed<N, <N as Network>::Link>;
+
 pub(super) fn install_network<N: Network>(network: N) -> Result<()> {
-    store(&NETWORK, network);
+    store::<N, N::Link>(&NETWORK, network);
+    // SAFETY: the setters only store the function pointers.
+    unsafe {
+        dji_psdk_rs_set_network_init(network_init::<N>);
+        dji_psdk_rs_set_network_deinit(network_deinit::<N>);
+        dji_psdk_rs_set_network_device_info(network_device_info::<N>);
+    }
     let handler = sys::T_DjiHalNetworkHandler {
-        NetworkInit: Some(network_init::<N>),
-        NetworkDeInit: Some(network_deinit::<N>),
-        NetworkGetDeviceInfo: Some(network_device_info::<N>),
+        NetworkInit: Some(dji_psdk_rs_network_init),
+        NetworkDeInit: Some(dji_psdk_rs_network_deinit),
+        NetworkGetDeviceInfo: Some(dji_psdk_rs_network_device_info),
     };
     // SAFETY: PSDK copies the table; the functions stay valid forever.
     check(unsafe { sys::DjiPlatform_RegHalNetworkHandler(&handler) })
@@ -601,17 +705,21 @@ unsafe extern "C" fn network_init<N: Network>(
     guard("NetworkInit", || {
         // SAFETY: PSDK passes valid strings and an out pointer.
         let (ip, netmask, h) = unsafe { (ipv4(ip)?, ipv4(netmask)?, out(h)?) };
-        let link = load::<N>(&NETWORK)
+        let network: &NetworkState<N> = load(&NETWORK);
+        let link = network
+            .imp
             .init(ip, netmask)
             .map_err(|e| io_code(&format!("configuring network {ip}/{netmask}"), &e))?;
-        *h = into_handle(link);
+        *h = network.handles.open(link);
         Ok(())
     })
 }
 
 unsafe extern "C" fn network_deinit<N: Network>(h: sys::T_DjiNetworkHandle) -> Code {
-    // SAFETY: created by `network_init`; PSDK closes each handle once.
-    guard("NetworkDeInit", || unsafe { release::<N::Link>(h) })
+    guard("NetworkDeInit", || {
+        let network: &NetworkState<N> = load(&NETWORK);
+        network.handles.close(h)
+    })
 }
 
 unsafe extern "C" fn network_device_info<N: Network>(
@@ -620,7 +728,8 @@ unsafe extern "C" fn network_device_info<N: Network>(
     guard("NetworkGetDeviceInfo", || {
         // SAFETY: PSDK passes a valid out pointer.
         let info = unsafe { out(info)? };
-        let id = load::<N>(&NETWORK).adapter();
+        let network: &NetworkState<N> = load(&NETWORK);
+        let id = network.imp.adapter();
         info.usbNetAdapter.vid = id.vid;
         info.usbNetAdapter.pid = id.pid;
         Ok(())
@@ -630,13 +739,23 @@ unsafe extern "C" fn network_device_info<N: Network>(
 // I2C
 
 #[cfg(psdk_3_13)]
+type I2cState<I> = Installed<I, Mutex<<I as I2c>::Bus>>;
+
+#[cfg(psdk_3_13)]
 pub(super) fn install_i2c<I: I2c>(i2c: I) -> Result<()> {
-    store(&I2C, i2c);
+    store::<I, Mutex<I::Bus>>(&I2C, i2c);
+    // SAFETY: the setters only store the function pointers.
+    unsafe {
+        dji_psdk_rs_set_i2c_init(i2c_init::<I>);
+        dji_psdk_rs_set_i2c_deinit(i2c_deinit::<I>);
+        dji_psdk_rs_set_i2c_write(i2c_write::<I>);
+        dji_psdk_rs_set_i2c_read(i2c_read::<I>);
+    }
     let handler = sys::T_DjiHalI2cHandler {
-        I2cInit: Some(i2c_init::<I>),
-        I2cDeInit: Some(i2c_deinit::<I>),
-        I2cWriteData: Some(i2c_write::<I>),
-        I2cReadData: Some(i2c_read::<I>),
+        I2cInit: Some(dji_psdk_rs_i2c_init),
+        I2cDeInit: Some(dji_psdk_rs_i2c_deinit),
+        I2cWriteData: Some(dji_psdk_rs_i2c_write),
+        I2cReadData: Some(dji_psdk_rs_i2c_read),
     };
     // SAFETY: PSDK copies the table; the functions stay valid forever.
     check(unsafe { sys::DjiPlatform_RegHalI2cHandler(&handler) })
@@ -654,18 +773,22 @@ unsafe extern "C" fn i2c_init<I: I2c>(
             speed: config.i2cSpeed,
             address: config.devAddress,
         };
-        let bus = load::<I>(&I2C)
+        let i2c: &I2cState<I> = load(&I2C);
+        let bus = i2c
+            .imp
             .open(config)
             .map_err(|e| io_code(&format!("opening I2C bus {config:?}"), &e))?;
-        *h = into_handle(Mutex::new(bus));
+        *h = i2c.handles.open(Mutex::new(bus));
         Ok(())
     })
 }
 
 #[cfg(psdk_3_13)]
 unsafe extern "C" fn i2c_deinit<I: I2c>(h: sys::T_DjiI2cHandle) -> Code {
-    // SAFETY: created by `i2c_init`; PSDK closes each handle once.
-    guard("I2cDeInit", || unsafe { release::<Mutex<I::Bus>>(h) })
+    guard("I2cDeInit", || {
+        let i2c: &I2cState<I> = load(&I2C);
+        i2c.handles.close(h)
+    })
 }
 
 #[cfg(psdk_3_13)]
@@ -677,16 +800,12 @@ unsafe extern "C" fn i2c_write<I: I2c>(
     real_len: *mut u32,
 ) -> Code {
     guard("I2cWriteData", || {
-        // SAFETY: PSDK passes an open handle and valid buffers.
-        let (bus, buf, real_len) = unsafe {
-            (
-                handle::<Mutex<I::Bus>>(h)?,
-                in_buf(buf, len)?,
-                out(real_len)?,
-            )
-        };
+        let i2c: &I2cState<I> = load(&I2C);
+        let bus = i2c.handles.get(h)?;
+        // SAFETY: PSDK passes valid buffers.
+        let (buf, real_len) = unsafe { (in_buf(buf, len)?, out(real_len)?) };
         let address = seven_bit(address)?;
-        embedded_hal::i2c::I2c::write(&mut *lock(bus), address, buf)
+        embedded_hal::i2c::I2c::write(&mut *lock(&bus), address, buf)
             .map_err(|e| i2c_code("I2C write", address, &e))?;
         // embedded-hal transfers all bytes or fails.
         *real_len = len;
@@ -703,16 +822,12 @@ unsafe extern "C" fn i2c_read<I: I2c>(
     real_len: *mut u32,
 ) -> Code {
     guard("I2cReadData", || {
-        // SAFETY: PSDK passes an open handle and valid buffers.
-        let (bus, buf, real_len) = unsafe {
-            (
-                handle::<Mutex<I::Bus>>(h)?,
-                out_buf(buf, len)?,
-                out(real_len)?,
-            )
-        };
+        let i2c: &I2cState<I> = load(&I2C);
+        let bus = i2c.handles.get(h)?;
+        // SAFETY: PSDK passes valid buffers.
+        let (buf, real_len) = unsafe { (out_buf(buf, len)?, out(real_len)?) };
         let address = seven_bit(address)?;
-        embedded_hal::i2c::I2c::read(&mut *lock(bus), address, buf)
+        embedded_hal::i2c::I2c::read(&mut *lock(&bus), address, buf)
             .map_err(|e| i2c_code("I2C read", address, &e))?;
         // embedded-hal transfers all bytes or fails.
         *real_len = len;
@@ -722,10 +837,9 @@ unsafe extern "C" fn i2c_read<I: I2c>(
 
 #[cfg(test)]
 mod tests {
-    //! Trampolines called directly with a mock channel. They do not touch
-    //! the statics, so they do not interfere with an installed platform.
+    //! Channel I/O through local handles. The statics are not touched, so
+    //! the tests do not interfere with an installed platform.
 
-    use core::ptr;
     use std::io::{Read, Write};
     use std::sync::Mutex;
 
@@ -757,53 +871,37 @@ mod tests {
         }
     }
 
-    struct MockUsb;
-
-    impl UsbBulk for MockUsb {
-        type Channel = Loopback;
-        fn open(&self, _: UsbBulkChannelInfo, _: Option<UsbId>) -> io::Result<Loopback> {
-            Ok(Loopback::default())
-        }
-        fn device_info(&self) -> UsbBulkDeviceInfo {
-            UsbBulkDeviceInfo::default()
-        }
-    }
-
-    /// A handle given to PSDK leads back to the channel until deinit releases
-    /// it, null handles are rejected, and a read with nothing to read reports 0
-    /// bytes instead of an error (`WouldBlock`).
+    /// Reads and writes through a handle reach the channel, a read with
+    /// nothing to read reports 0 bytes instead of an error (`WouldBlock`),
+    /// and a closed handle fails without reaching the channel.
     #[test]
-    fn channel_trampolines_round_trip() {
-        let h = into_handle(Loopback::default());
+    fn channel_io_through_handles() {
+        let handles = Handles::new();
+        let h = handles.open(Loopback::default());
         let mut buf = [0u8; 8];
         let mut n = 0;
-        // SAFETY: `h` is live until its deinit, and the buffers and out
-        // pointers are valid for each call. The null handles are rejected.
+        // SAFETY: the buffers and out pointers are valid for each call.
         unsafe {
-            // Nothing to read yet: success with 0 bytes.
             assert_eq!(
-                usb_bulk_read::<MockUsb>(h, buf.as_mut_ptr(), 8, &mut n),
-                code::SUCCESS
+                channel_read(&handles, "read", h, buf.as_mut_ptr(), 8, &mut n),
+                Ok(())
             );
             assert_eq!(n, 0);
             assert_eq!(
-                usb_bulk_write::<MockUsb>(h, b"abc".as_ptr(), 3, &mut n),
-                code::SUCCESS
+                channel_write(&handles, "write", h, b"abc".as_ptr(), 3, &mut n),
+                Ok(())
             );
             assert_eq!(n, 3);
             assert_eq!(
-                usb_bulk_read::<MockUsb>(h, buf.as_mut_ptr(), 8, &mut n),
-                code::SUCCESS
+                channel_read(&handles, "read", h, buf.as_mut_ptr(), 8, &mut n),
+                Ok(())
             );
             assert_eq!(&buf[..n as usize], b"abc");
-            assert_eq!(usb_bulk_deinit::<MockUsb>(h), code::SUCCESS);
+
+            handles.close(h).unwrap();
             assert_eq!(
-                usb_bulk_deinit::<MockUsb>(ptr::null_mut()),
-                code::INVALID_PARAMETER
-            );
-            assert_eq!(
-                usb_bulk_read::<MockUsb>(ptr::null_mut(), buf.as_mut_ptr(), 8, &mut n),
-                code::INVALID_PARAMETER
+                channel_write(&handles, "write", h, b"abc".as_ptr(), 3, &mut n),
+                Err(code::INVALID_PARAMETER)
             );
         }
     }
