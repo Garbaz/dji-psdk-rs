@@ -16,6 +16,7 @@ use crate::{Result, check};
 
 /// A USB vendor and product ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UsbId {
     pub vid: u16,
     pub pid: u16,
@@ -141,6 +142,7 @@ pub trait Uart: Send + Sync + 'static {
 
 /// One USB bulk channel: its interface number and endpoint addresses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UsbBulkChannelInfo {
     pub interface: u16,
     pub endpoint_in: u16,
@@ -149,6 +151,7 @@ pub struct UsbBulkChannelInfo {
 
 /// The USB ID and bulk channels this computer reports in device mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UsbBulkDeviceInfo {
     pub id: UsbId,
     /// The channels, in PSDK's order. PSDK before 3.13.1 uses the first two

@@ -36,6 +36,12 @@
 //!
 //! The data structs are `#[repr(C, packed)]`. Copy fields out, with
 //! `{ q.q0 }` or a `let` binding, instead of taking references to them.
+//!
+//! # Serde
+//!
+//! The `serde` feature implements [serde](https://serde.rs)'s `Serialize`
+//! and `Deserialize` for [`Frequency`]. The data structs from [`sys`] do not
+//! implement them.
 
 mod topics;
 
@@ -84,6 +90,7 @@ pub type Timestamp = sys::T_DjiDataTimestamp;
 
 /// How often PSDK delivers a topic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Frequency {
     Hz1,
     Hz5,

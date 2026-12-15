@@ -16,6 +16,7 @@ use crate::{Error, Result, check};
 /// [`PsdkBuilder::init`] returns [`Error::InvalidArgument`] if a value does
 /// not fit.
 #[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AppInfo {
     /// The app name, at most 31 bytes.
     pub name: String,
@@ -52,6 +53,7 @@ impl fmt::Debug for AppInfo {
 /// Each part is 0 to 99. [`PsdkBuilder::init`] returns
 /// [`Error::InvalidArgument`] otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FirmwareVersion {
     pub major: u8,
     pub minor: u8,

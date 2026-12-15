@@ -18,6 +18,8 @@ links = "dji_psdk"
 download = ["dji-psdk-sys/download"]
 # Regenerate the raw bindings with bindgen at build time (needs libclang).
 bindgen = ["dji-psdk-sys/bindgen"]
+# serde's Serialize and Deserialize for the configuration and data types.
+serde = ["dep:serde"]
 
 [dependencies]
 dji-psdk-sys.workspace = true
@@ -25,6 +27,7 @@ dji-psdk-sys.workspace = true
 embedded-hal = "1"
 libc = "0.2"
 log = "0.4"
+serde = { version = "1", features = ["derive"], optional = true }
 thiserror = "2"
 # Default UART implementation. Without the default `libudev` feature: port
 # enumeration is not needed, and libudev would complicate cross-compiling.
@@ -39,6 +42,7 @@ semver = "1"
 cc = "1"
 
 [package.metadata.docs.rs]
+features = ["serde"]
 targets = ["x86_64-unknown-linux-gnu"]
 
 [lints]

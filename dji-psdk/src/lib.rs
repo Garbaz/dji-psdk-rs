@@ -45,6 +45,12 @@
 //! [`dji-psdk-sys` README](https://github.com/Garbaz/dji-psdk-rs/tree/main/dji-psdk-sys)
 //! lists all build options.
 //!
+//! # Serde
+//!
+//! The `serde` feature implements [serde](https://serde.rs)'s `Serialize`
+//! and `Deserialize` for the configuration and data types, such as
+//! [`AppInfo`], for example to read them from a configuration file.
+//!
 //! # Writing a crate for a PSDK module
 //!
 //! A module crate depends on this crate only, not on `dji-psdk-sys`, and
@@ -95,6 +101,7 @@ pub const SDK_VERSION: Version = Version {
 
 /// A PSDK version, with DJI's build number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Version {
     pub major: u32,
     pub minor: u32,
