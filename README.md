@@ -7,21 +7,20 @@
 A safe Rust API for the [DJI Payload SDK](https://github.com/dji-sdk/Payload-SDK) (PSDK),
 DJI's C library for payloads and onboard computers on DJI enterprise drones.
 
-This is an unofficial project, not affiliated with DJI. It was written with
-[Claude](https://claude.com/claude-code), and has not been tested on an aircraft yet.
+**This is an unofficial project, not affiliated with DJI.**
 
-| Crate | |
-|---|---|
-| [`dji-psdk`](https://docs.rs/dji-psdk) | Initializes PSDK and provides the OS and hardware functions it needs. |
-| [`dji-psdk-telemetry`](https://docs.rs/dji-psdk-telemetry) | Subscribes to aircraft data. |
-| [`dji-psdk-sys`](https://docs.rs/dji-psdk-sys) | Raw bindings to the whole C API. |
+| Crate                                                      |                                                                       |
+| ---------------------------------------------------------- | --------------------------------------------------------------------- |
+| [`dji-psdk`](https://docs.rs/dji-psdk)                     | Initializes PSDK and provides the OS and hardware functions it needs. |
+| [`dji-psdk-sys`](https://docs.rs/dji-psdk-sys)             | Raw bindings to the whole C API.                                      |
+| [`dji-psdk-telemetry`](https://docs.rs/dji-psdk-telemetry) | Subscribes to aircraft data.                                          |
 
 PSDK's other modules can be wrapped by further crates on top of `dji-psdk`. Its documentation
 describes how.
 
 ## Usage
 
-The crates need DJI's prebuilt library, which the `download` feature fetches at build time:
+The crates need DJI's prebuilt library. The `download` feature can be used to fetch them at build time:
 
 ```sh
 cargo add dji-psdk --features download
@@ -56,9 +55,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Running it needs an aircraft and an app registered on the
-[DJI developer site](https://developer.dji.com/). A complete program is in
-[`dji-psdk-telemetry/examples`](https://github.com/Garbaz/dji-psdk-rs/blob/main/dji-psdk-telemetry/examples/telemetry.rs).
+Running it needs an app registration on the [DJI developer site](https://developer.dji.com/).
+
+For a complete example program see [`dji-psdk-telemetry/examples`](https://github.com/Garbaz/dji-psdk-rs/blob/main/dji-psdk-telemetry/examples/telemetry.rs).
 
 ## PSDK versions
 
@@ -85,7 +84,7 @@ DJI ships its library for Linux only, so the crates build for `x86_64-unknown-li
 `aarch64-unknown-linux-gnu`, `armv7-unknown-linux-gnueabihf` and `arm-unknown-linux-gnueabi`.
 
 `dji-psdk` compiles a small C file, so cross-compiling needs the target's C compiler, which also
-serves as the linker:
+serves as the linker, e.g.:
 
 ```sh
 rustup target add aarch64-unknown-linux-gnu
