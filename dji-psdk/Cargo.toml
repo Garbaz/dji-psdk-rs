@@ -32,6 +32,8 @@ thiserror = "2"
 # Default UART implementation. Without the default `libudev` feature: port
 # enumeration is not needed, and libudev would complicate cross-compiling.
 serialport = { version = "4", default-features = false }
+# The objects behind the handles PSDK holds (src/platform/handles.rs).
+slab = "0.4"
 
 [dev-dependencies]
 tempfile = "3"

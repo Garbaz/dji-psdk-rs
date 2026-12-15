@@ -164,6 +164,10 @@ mod tests {
         static dji_psdk_rs_code_system_error: u64;
         fn dji_psdk_rs_test_sleeper_task(arg: *mut c_void) -> *mut c_void;
         fn dji_psdk_rs_test_call_then_sleep_task(call: *mut c_void) -> *mut c_void;
+        fn dji_psdk_rs_test_polling_task(arg: *mut c_void) -> *mut c_void;
+        static dji_psdk_rs_usb_bulk_info_layout: [usize; 6];
+        #[cfg(psdk_3_13)]
+        static dji_psdk_rs_i2c_config_layout: [usize; 3];
     }
 
     /// The layout of `struct dji_psdk_rs_test_call` in platform.c.
@@ -186,6 +190,42 @@ mod tests {
             );
             assert_eq!(dji_psdk_rs_code_invalid_parameter, code::INVALID_PARAMETER);
             assert_eq!(dji_psdk_rs_code_system_error, code::SYSTEM_ERROR);
+        }
+    }
+
+    /// The structs that platform.c spells out for the by-value parameters of
+    /// UsbBulkInit and I2cInit have PSDK's layout.
+    #[test]
+    fn c_structs_match_bindings() {
+        use core::mem::{align_of, offset_of, size_of};
+        use sys::{T_DjiHalUsbBulkChannelInfo as Channel, T_DjiHalUsbBulkInfo as Usb};
+
+        // SAFETY: plain constants defined in platform.c.
+        let usb = unsafe { dji_psdk_rs_usb_bulk_info_layout };
+        assert_eq!(
+            usb,
+            [
+                size_of::<Usb>(),
+                align_of::<Usb>(),
+                offset_of!(Usb, pid),
+                offset_of!(Usb, vid),
+                offset_of!(Usb, channelInfo),
+                size_of::<Channel>(),
+            ]
+        );
+        #[cfg(psdk_3_13)]
+        {
+            use sys::T_DjiHalI2cConfig as I2c;
+            // SAFETY: as above.
+            let i2c = unsafe { dji_psdk_rs_i2c_config_layout };
+            assert_eq!(
+                i2c,
+                [
+                    size_of::<I2c>(),
+                    align_of::<I2c>(),
+                    offset_of!(I2c, devAddress)
+                ]
+            );
         }
     }
 
@@ -343,6 +383,34 @@ mod tests {
         shared.cancelled.wait();
         wait_for_exit("psdk-test-guard");
         assert!(shared.finished.load(SeqCst));
+    }
+
+    /// TaskDestroy stops a task that only calls Rust handlers, as PSDK's link
+    /// task polls UartReadData. The handlers run with cancellation disabled,
+    /// so without their C fronts the cancel would stay pending forever.
+    #[test]
+    fn destroy_stops_a_task_polling_rust_handlers() {
+        crate::platform::fs::handler();
+        let started = Sema::new(0);
+        let mut task = ptr::null_mut();
+        // SAFETY: the semaphore and the out pointer outlive the call, and the
+        // task only posts the semaphore and calls a front.
+        unsafe {
+            assert_eq!(
+                dji_psdk_rs_task_create(
+                    c"psdk-test-poll".as_ptr(),
+                    Some(dji_psdk_rs_test_polling_task),
+                    0,
+                    started.0,
+                    &mut task,
+                ),
+                code::SUCCESS
+            );
+        }
+        assert_eq!(started.timed_wait(5000), code::SUCCESS);
+        // SAFETY: `task` is running and not used after this.
+        assert_eq!(unsafe { dji_psdk_rs_task_destroy(task) }, code::SUCCESS);
+        wait_for_exit("psdk-test-poll");
     }
 
     /// Returns a free TCP or UDP port on 127.0.0.1. PSDK's Bind rejects port

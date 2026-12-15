@@ -1,12 +1,14 @@
 /*
- * Built-in OSAL and socket handlers for the DJI Payload SDK on Linux.
+ * Built-in OSAL and socket handlers for the DJI Payload SDK on Linux, and
+ * the C fronts of the Rust hardware and file system handlers.
  *
  * These functions are registered with PSDK directly (no Rust in between)
  * because PSDK destroys its tasks with pthread_cancel. Cancellation unwinds
  * the target thread's stack, and unwinding through Rust frames that way is
  * undefined behaviour. So the calls where a PSDK task can be cancelled
- * (sleeping, waiting on a semaphore, blocking socket I/O) must have only C
- * frames on the stack. See src/platform/mod.rs for the full rationale.
+ * (sleeping, waiting on a semaphore, blocking socket I/O, and the start of
+ * each call to a Rust handler) must have only C frames on the stack. See
+ * src/platform/mod.rs for the full rationale.
  *
  * This file is our own code. It does not include DJI's headers (they are
  * not always available, e.g. with the `download` feature), so the signatures
@@ -20,6 +22,9 @@
 #include <netinet/in.h>
 #include <pthread.h>
 #include <semaphore.h>
+#include <stdatomic.h>
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,6 +71,115 @@ void dji_psdk_rs_cancel_restore(int old)
     int ignored;
     pthread_setcancelstate(old, &ignored);
 }
+
+/* ---- Fronts of the Rust handlers --------------------------------------- */
+
+/* PSDK calls the hardware and file system handlers on its tasks, and stops
+ * those tasks with TaskDestroy. The Rust handlers run with cancellation
+ * disabled, so a task that only calls them, such as PSDK's link task
+ * polling UartReadData, would never reach a cancellation point and never
+ * stop. In DJI's sample handlers, the system calls (read(), write(), ...)
+ * are those cancellation points. Here each Rust handler has a C front that
+ * PSDK calls instead: it acts on a pending cancel, then calls the Rust
+ * function, which only has C frames below it.
+ *
+ * The Rust functions are generic over the user's implementation, so Rust
+ * passes them in through the setters before it registers the fronts. They
+ * are atomic, as a test can set them while another test's PSDK threads use
+ * them. */
+
+/* The by-value parameters of UsbBulkInit and I2cInit, as in dji_platform.h.
+ * A Rust test checks their layout against the bindings. */
+struct usb_bulk_channel_info {
+    uint16_t interface_num;
+    uint16_t end_point_in;
+    uint16_t end_point_out;
+};
+
+struct usb_bulk_info {
+    bool is_usb_host;
+    uint16_t pid;
+    uint16_t vid;
+    struct usb_bulk_channel_info channel_info;
+};
+
+struct i2c_config {
+    uint32_t i2c_speed;
+    uint16_t dev_address;
+};
+
+const size_t dji_psdk_rs_usb_bulk_info_layout[] = {
+    sizeof(struct usb_bulk_info),
+    _Alignof(struct usb_bulk_info),
+    offsetof(struct usb_bulk_info, pid),
+    offsetof(struct usb_bulk_info, vid),
+    offsetof(struct usb_bulk_info, channel_info),
+    sizeof(struct usb_bulk_channel_info),
+};
+const size_t dji_psdk_rs_i2c_config_layout[] = {
+    sizeof(struct i2c_config),
+    _Alignof(struct i2c_config),
+    offsetof(struct i2c_config, dev_address),
+};
+
+/* Defines the front dji_psdk_rs_NAME and its setter dji_psdk_rs_set_NAME.
+ * PARAMS is the parameter list, ARGS the same names as an argument list. */
+#define FRONT(name, params, args)                                       \
+    static ret_t (*_Atomic name##_rust) params;                         \
+    void dji_psdk_rs_set_##name(ret_t (*rust) params)                   \
+    {                                                                   \
+        atomic_store_explicit(&name##_rust, rust, memory_order_relaxed); \
+    }                                                                   \
+    ret_t dji_psdk_rs_##name params                                     \
+    {                                                                   \
+        pthread_testcancel();                                           \
+        return atomic_load_explicit(&name##_rust, memory_order_relaxed) args; \
+    }
+
+FRONT(uart_init, (unsigned int num, uint32_t baud_rate, void **handle), (num, baud_rate, handle))
+FRONT(uart_deinit, (void *handle), (handle))
+FRONT(uart_write, (void *handle, const uint8_t *buf, uint32_t len, uint32_t *real_len),
+      (handle, buf, len, real_len))
+FRONT(uart_read, (void *handle, uint8_t *buf, uint32_t len, uint32_t *real_len),
+      (handle, buf, len, real_len))
+FRONT(uart_status, (unsigned int num, void *status), (num, status))
+FRONT(uart_device_info, (void *info), (info))
+
+FRONT(usb_bulk_init, (struct usb_bulk_info info, void **handle), (info, handle))
+FRONT(usb_bulk_deinit, (void *handle), (handle))
+FRONT(usb_bulk_write, (void *handle, const uint8_t *buf, uint32_t len, uint32_t *real_len),
+      (handle, buf, len, real_len))
+FRONT(usb_bulk_read, (void *handle, uint8_t *buf, uint32_t len, uint32_t *real_len),
+      (handle, buf, len, real_len))
+FRONT(usb_bulk_device_info, (void *info), (info))
+
+FRONT(network_init, (const char *ip, const char *netmask, void **handle), (ip, netmask, handle))
+FRONT(network_deinit, (void *handle), (handle))
+FRONT(network_device_info, (void *info), (info))
+
+FRONT(i2c_init, (struct i2c_config config, void **handle), (config, handle))
+FRONT(i2c_deinit, (void *handle), (handle))
+FRONT(i2c_write,
+      (void *handle, uint16_t address, const uint8_t *buf, uint32_t len, uint32_t *real_len),
+      (handle, address, buf, len, real_len))
+FRONT(i2c_read, (void *handle, uint16_t address, uint8_t *buf, uint32_t len, uint32_t *real_len),
+      (handle, address, buf, len, real_len))
+
+FRONT(file_open, (const char *name, const char *mode, void **handle), (name, mode, handle))
+FRONT(file_close, (void *handle), (handle))
+FRONT(file_write, (void *handle, const uint8_t *buf, uint32_t len, uint32_t *real_len),
+      (handle, buf, len, real_len))
+FRONT(file_read, (void *handle, uint8_t *buf, uint32_t len, uint32_t *real_len),
+      (handle, buf, len, real_len))
+FRONT(file_seek, (void *handle, uint32_t offset), (handle, offset))
+FRONT(file_sync, (void *handle), (handle))
+FRONT(dir_open, (const char *dir, void **handle), (dir, handle))
+FRONT(dir_close, (void *handle), (handle))
+FRONT(dir_read, (void *handle, void *info), (handle, info))
+FRONT(mkdir, (const char *dir), (dir))
+FRONT(unlink, (const char *target), (target))
+FRONT(rename, (const char *from, const char *to), (from, to))
+FRONT(stat, (const char *target, void *info), (target, info))
 
 /* ---- Tasks ------------------------------------------------------------- */
 
@@ -581,6 +695,18 @@ void *dji_psdk_rs_test_call_then_sleep_task(void *call)
     c->func(c->arg);
     for (;;) {
         dji_psdk_rs_task_sleep_ms(10);
+    }
+    return NULL;
+}
+
+/* A task body that calls a Rust handler in a loop, with no cancellation
+ * point of its own, as PSDK's link task polls UartReadData. Seeking a null
+ * handle fails at once. Signals `arg` (a sem_t) once running. */
+void *dji_psdk_rs_test_polling_task(void *arg)
+{
+    sem_post(arg);
+    for (;;) {
+        dji_psdk_rs_file_seek(NULL, 0);
     }
     return NULL;
 }

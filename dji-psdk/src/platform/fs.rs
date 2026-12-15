@@ -12,29 +12,66 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-use super::io_code;
+use super::handles::Handles;
+use super::{front, io_code};
 use crate::ffi::{Code, code, guard};
 use crate::sys::{self, T_DjiDirHandle, T_DjiFileHandle, T_DjiFileInfo, T_DjiTime};
 use crate::{Result, check};
 
+/// The files and directories PSDK has open.
+static FILES: Handles<File> = Handles::new();
+static DIRS: Handles<Mutex<ReadDir>> = Handles::new();
+
+fronts! {
+    dji_psdk_rs_file_open, dji_psdk_rs_set_file_open:
+        fn(*const c_char, *const c_char, *mut T_DjiFileHandle);
+    dji_psdk_rs_file_close, dji_psdk_rs_set_file_close: fn(T_DjiFileHandle);
+    dji_psdk_rs_file_write, dji_psdk_rs_set_file_write:
+        fn(T_DjiFileHandle, *const u8, u32, *mut u32);
+    dji_psdk_rs_file_read, dji_psdk_rs_set_file_read: fn(T_DjiFileHandle, *mut u8, u32, *mut u32);
+    dji_psdk_rs_file_seek, dji_psdk_rs_set_file_seek: fn(T_DjiFileHandle, u32);
+    dji_psdk_rs_file_sync, dji_psdk_rs_set_file_sync: fn(T_DjiFileHandle);
+    dji_psdk_rs_dir_open, dji_psdk_rs_set_dir_open: fn(*const c_char, *mut T_DjiDirHandle);
+    dji_psdk_rs_dir_close, dji_psdk_rs_set_dir_close: fn(T_DjiDirHandle);
+    dji_psdk_rs_dir_read, dji_psdk_rs_set_dir_read: fn(T_DjiDirHandle, *mut T_DjiFileInfo);
+    dji_psdk_rs_mkdir, dji_psdk_rs_set_mkdir: fn(*const c_char);
+    dji_psdk_rs_unlink, dji_psdk_rs_set_unlink: fn(*const c_char);
+    dji_psdk_rs_rename, dji_psdk_rs_set_rename: fn(*const c_char, *const c_char);
+    dji_psdk_rs_stat, dji_psdk_rs_set_stat: fn(*const c_char, *mut T_DjiFileInfo);
+}
+
 pub(super) fn install() -> Result<()> {
-    let handler = sys::T_DjiFileSystemHandler {
-        FileOpen: Some(file_open),
-        FileClose: Some(file_close),
-        FileWrite: Some(file_write),
-        FileRead: Some(file_read),
-        FileSeek: Some(file_seek),
-        FileSync: Some(file_sync),
-        DirOpen: Some(dir_open),
-        DirClose: Some(dir_close),
-        DirRead: Some(dir_read),
-        Mkdir: Some(mkdir),
-        Unlink: Some(unlink),
-        Rename: Some(rename),
-        Stat: Some(stat),
-    };
+    let handler = handler();
     // SAFETY: PSDK copies the table; the functions stay valid forever.
     check(unsafe { sys::DjiPlatform_RegFileSystemHandler(&handler) })
+}
+
+/// Returns the handler table, with the Rust functions behind its fronts set.
+/// The functions are not generic, so setting them again changes nothing.
+pub(super) fn handler() -> sys::T_DjiFileSystemHandler {
+    sys::T_DjiFileSystemHandler {
+        FileOpen: front(dji_psdk_rs_set_file_open, file_open, dji_psdk_rs_file_open),
+        FileClose: front(
+            dji_psdk_rs_set_file_close,
+            file_close,
+            dji_psdk_rs_file_close,
+        ),
+        FileWrite: front(
+            dji_psdk_rs_set_file_write,
+            file_write,
+            dji_psdk_rs_file_write,
+        ),
+        FileRead: front(dji_psdk_rs_set_file_read, file_read, dji_psdk_rs_file_read),
+        FileSeek: front(dji_psdk_rs_set_file_seek, file_seek, dji_psdk_rs_file_seek),
+        FileSync: front(dji_psdk_rs_set_file_sync, file_sync, dji_psdk_rs_file_sync),
+        DirOpen: front(dji_psdk_rs_set_dir_open, dir_open, dji_psdk_rs_dir_open),
+        DirClose: front(dji_psdk_rs_set_dir_close, dir_close, dji_psdk_rs_dir_close),
+        DirRead: front(dji_psdk_rs_set_dir_read, dir_read, dji_psdk_rs_dir_read),
+        Mkdir: front(dji_psdk_rs_set_mkdir, mkdir, dji_psdk_rs_mkdir),
+        Unlink: front(dji_psdk_rs_set_unlink, unlink, dji_psdk_rs_unlink),
+        Rename: front(dji_psdk_rs_set_rename, rename, dji_psdk_rs_rename),
+        Stat: front(dji_psdk_rs_set_stat, stat, dji_psdk_rs_stat),
+    }
 }
 
 /// Returns the C string `p` as a path.
@@ -59,17 +96,6 @@ unsafe fn path<'a>(p: *const c_char) -> Result<&'a Path, Code> {
 unsafe fn out<'a, T>(p: *mut T) -> Result<&'a mut T, Code> {
     // SAFETY: by the caller.
     unsafe { p.as_mut() }.ok_or(code::INVALID_PARAMETER)
-}
-
-/// Returns the file behind handle `h`.
-///
-/// # Safety
-///
-/// `h` must be null or a handle created by `file_open`, not closed during
-/// `'a`.
-unsafe fn file<'a>(h: T_DjiFileHandle) -> Result<&'a File, Code> {
-    // SAFETY: by the caller.
-    unsafe { h.cast::<File>().as_ref() }.ok_or(code::INVALID_PARAMETER)
 }
 
 /// Returns the open options for a C `fopen` mode string, such as `r`, `w+`
@@ -103,20 +129,13 @@ unsafe extern "C" fn file_open(
         let file = options
             .open(name)
             .map_err(|e| io_code(&format!("opening {}", name.display()), &e))?;
-        *handle = Box::into_raw(Box::new(file)).cast();
+        *handle = FILES.open(file);
         Ok(())
     })
 }
 
 unsafe extern "C" fn file_close(handle: T_DjiFileHandle) -> Code {
-    guard("FileClose", || {
-        if handle.is_null() {
-            return Err(code::INVALID_PARAMETER);
-        }
-        // SAFETY: created by `file_open`; PSDK closes each handle once.
-        drop(unsafe { Box::from_raw(handle.cast::<File>()) });
-        Ok(())
-    })
+    guard("FileClose", || FILES.close(handle))
 }
 
 /// Writes all of `buf`, like `fwrite`.
@@ -127,14 +146,17 @@ unsafe extern "C" fn file_write(
     real_len: *mut u32,
 ) -> Code {
     guard("FileWrite", || {
-        // SAFETY: PSDK passes an open handle, `len` readable bytes and an out pointer.
-        let (mut file, real_len) = unsafe { (file(handle)?, out(real_len)?) };
+        let file = FILES.get(handle)?;
+        // SAFETY: PSDK passes a valid out pointer.
+        let real_len = unsafe { out(real_len)? };
         if buf.is_null() {
             return Err(code::INVALID_PARAMETER);
         }
         // SAFETY: PSDK passes `len` readable bytes, and `buf` is not null.
         let buf = unsafe { core::slice::from_raw_parts(buf, len as usize) };
-        file.write_all(buf).map_err(|e| io_code("FileWrite", &e))?;
+        (&*file)
+            .write_all(buf)
+            .map_err(|e| io_code("FileWrite", &e))?;
         *real_len = len;
         Ok(())
     })
@@ -148,8 +170,9 @@ unsafe extern "C" fn file_read(
     real_len: *mut u32,
 ) -> Code {
     guard("FileRead", || {
-        // SAFETY: PSDK passes an open handle, `len` writable bytes and an out pointer.
-        let (mut file, real_len) = unsafe { (file(handle)?, out(real_len)?) };
+        let file = FILES.get(handle)?;
+        // SAFETY: PSDK passes a valid out pointer.
+        let real_len = unsafe { out(real_len)? };
         if buf.is_null() {
             return Err(code::INVALID_PARAMETER);
         }
@@ -157,7 +180,7 @@ unsafe extern "C" fn file_read(
         let buf = unsafe { core::slice::from_raw_parts_mut(buf, len as usize) };
         let mut n = 0;
         while n < buf.len() {
-            match file.read(&mut buf[n..]) {
+            match (&*file).read(&mut buf[n..]) {
                 Ok(0) => break,
                 Ok(k) => n += k,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
@@ -171,9 +194,9 @@ unsafe extern "C" fn file_read(
 
 unsafe extern "C" fn file_seek(handle: T_DjiFileHandle, offset: u32) -> Code {
     guard("FileSeek", || {
-        // SAFETY: PSDK passes an open handle.
-        let mut file = unsafe { file(handle)? };
-        file.seek(SeekFrom::Start(offset.into()))
+        let file = FILES.get(handle)?;
+        (&*file)
+            .seek(SeekFrom::Start(offset.into()))
             .map_err(|e| io_code("FileSeek", &e))?;
         Ok(())
     })
@@ -185,8 +208,7 @@ unsafe extern "C" fn file_seek(handle: T_DjiFileHandle, offset: u32) -> Code {
 /// reboot that follows.
 unsafe extern "C" fn file_sync(handle: T_DjiFileHandle) -> Code {
     guard("FileSync", || {
-        // SAFETY: PSDK passes an open handle.
-        let file = unsafe { file(handle)? };
+        let file = FILES.get(handle)?;
         file.sync_data().map_err(|e| io_code("FileSync", &e))
     })
 }
@@ -197,20 +219,13 @@ unsafe extern "C" fn dir_open(dir: *const c_char, handle: *mut T_DjiDirHandle) -
         let (dir, handle) = unsafe { (path(dir)?, out(handle)?) };
         let entries = fs::read_dir(dir)
             .map_err(|e| io_code(&format!("opening directory {}", dir.display()), &e))?;
-        *handle = Box::into_raw(Box::new(Mutex::new(entries))).cast();
+        *handle = DIRS.open(Mutex::new(entries));
         Ok(())
     })
 }
 
 unsafe extern "C" fn dir_close(handle: T_DjiDirHandle) -> Code {
-    guard("DirClose", || {
-        if handle.is_null() {
-            return Err(code::INVALID_PARAMETER);
-        }
-        // SAFETY: created by `dir_open`; PSDK closes each handle once.
-        drop(unsafe { Box::from_raw(handle.cast::<Mutex<ReadDir>>()) });
-        Ok(())
-    })
+    guard("DirClose", || DIRS.close(handle))
 }
 
 /// Reads the next directory entry into `info`: its name and whether it is a
@@ -220,9 +235,7 @@ unsafe extern "C" fn dir_close(handle: T_DjiDirHandle) -> Code {
 /// `NOT_FOUND`, as the interface has no other way to signal it.
 unsafe extern "C" fn dir_read(handle: T_DjiDirHandle, info: *mut T_DjiFileInfo) -> Code {
     guard("DirRead", || {
-        // SAFETY: created by `dir_open`; PSDK passes a valid out pointer.
-        let entries =
-            unsafe { handle.cast::<Mutex<ReadDir>>().as_ref() }.ok_or(code::INVALID_PARAMETER)?;
+        let entries = DIRS.get(handle)?;
         // SAFETY: PSDK passes a valid out pointer.
         let info = unsafe { out(info)? };
         let mut entries = entries.lock().unwrap_or_else(|e| e.into_inner());

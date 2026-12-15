@@ -25,20 +25,75 @@
 //! PSDK calls the trait methods on its own threads. They run with thread
 //! cancellation disabled, because the built-in OSAL stops PSDK's threads by
 //! cancelling them. A trait method that blocks therefore also delays
-//! stopping the thread that called it, until the method returns.
+//! stopping the thread that called it, until the method returns. A thread
+//! that PSDK stops between calls stops before its next call.
+//!
+//! PSDK may use an object after closing it, such as reading from a port it
+//! has closed. A call that is running when PSDK closes the object keeps
+//! using it, and the object is dropped when that call returns. A later call
+//! with the closed handle fails, or reaches an object that PSDK has opened
+//! since, like a reused file descriptor in C.
 //!
 //! A panic in a trait method is logged with the [`log`] crate and reported
 //! to PSDK as an error code. PSDK keeps running.
 
 // PSDK stops its tasks with `TaskDestroy`, which the OSAL implements with
 // `pthread_cancel` like DJI's Linux sample, and cancellation unwinding
-// through Rust frames is undefined behavior. So the OSAL and sockets are in C (`csrc/platform.c`, see `os`):
-// a task blocked in a sleep, semaphore wait or socket call has only C frames
-// on its stack. All Rust code PSDK calls runs in `ffi::guard`, which
-// disables cancellation until it returns.
+// through Rust frames is undefined behavior. So:
+//
+// - The OSAL and sockets are in C (`csrc/platform.c`, see `os`): a task
+//   blocked in a sleep, semaphore wait or socket call has only C frames on
+//   its stack.
+// - All Rust code PSDK calls runs in `ffi::guard`, which disables
+//   cancellation until it returns.
+// - PSDK calls the Rust handlers through C fronts (`fronts!`) that act on a
+//   pending cancel first. Without them, a task that only calls Rust
+//   handlers, like PSDK's link task polling the UART, never stops. pgrx and
+//   mlua handle Postgres' and Lua's longjmp the same way: Rust code runs
+//   guarded, and the jump happens only at the boundary, after the Rust
+//   frames have returned. Here that boundary is a C frame, as the C-unwind
+//   RFC (2945) leaves forced unwinding even through Rust frames without
+//   destructors unspecified. A front can also run below Rust frames, when a
+//   Rust callback on a PSDK task calls into PSDK and PSDK calls a handler.
+//   The callback's `guard` has disabled cancellation there, so
+//   `pthread_testcancel` does nothing, and the cancel takes effect at the
+//   task's next cancellation point.
+//
+// PSDK documents nothing about handle lifetimes, and its link task reads a
+// UART handle while PSDK closes and reopens the port. So handles are keys
+// into objects that Rust owns (`handles::Handles`), not pointers.
+
+/// Declares C fronts from `csrc/platform.c`: for each, the front that PSDK
+/// calls and the setter for the Rust function behind it.
+///
+/// The bindgen types make assigning a front to a handler table field, and
+/// passing a function to its setter, check the signatures.
+macro_rules! fronts {
+    ($($(#[$attr:meta])* $front:ident, $set:ident: fn($($ty:ty),* $(,)?);)*) => {
+        unsafe extern "C" {
+            $(
+                $(#[$attr])*
+                fn $front($(_: $ty),*) -> crate::ffi::Code;
+                $(#[$attr])*
+                safe fn $set(rust: unsafe extern "C" fn($($ty),*) -> crate::ffi::Code);
+            )*
+        }
+    };
+}
+
+/// Sets the Rust function behind a C front and returns the front, for a
+/// handler table.
+// Taking the setter, the Rust function and the front together means a front
+// is never registered before its Rust function is set. A front whose function
+// is unset would call a null pointer.
+fn front<F>(set: extern "C" fn(F), rust: F, front: F) -> Option<F> {
+    set(rust);
+    Some(front)
+}
 
 mod fs;
 mod hal;
+mod handles;
 pub mod linux;
 mod os;
 
