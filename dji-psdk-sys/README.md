@@ -35,7 +35,7 @@ the build scripts of dependents.
 | Feature | |
 |---|---|
 | `download` | Downloads the SDK's library, as described above. |
-| `bindgen` | Generates the bindings at build time instead of using the committed ones, for PSDK versions without them. Needs libclang and `PSDK_ROOT`. |
+| `bindgen` | Generates the bindings at build time instead of using the committed ones, for PSDK versions without them. Needs libclang, a C compiler and `PSDK_ROOT`. |
 
 ## License
 

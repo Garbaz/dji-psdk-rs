@@ -10,7 +10,7 @@ use crate::sys;
 use crate::{Error, Result, check};
 
 /// Your app's credentials from the [DJI developer site](https://developer.dji.com/user/apps/),
-/// and the baud rate of the serial link.
+/// and a baud rate for PSDK.
 ///
 /// The length limits are those of PSDK's fields for the values.
 /// [`PsdkBuilder::init`] returns [`Error::InvalidArgument`] if a value does
@@ -28,9 +28,12 @@ pub struct AppInfo {
     pub license: String,
     /// The email address of the developer account, at most 63 bytes.
     pub developer_account: String,
-    /// The baud rate of the serial link to the aircraft, at most 7 digits.
+    /// The baud rate PSDK is given in [`sys::T_DjiUserInfo`], at most 7
+    /// digits.
     ///
-    /// PSDK takes it in [`sys::T_DjiUserInfo`].
+    /// PSDK chooses the rate it opens the serial port at, and passes it to
+    /// [`Uart::open`](crate::platform::Uart::open). It may differ from this
+    /// value.
     pub baud_rate: u32,
 }
 

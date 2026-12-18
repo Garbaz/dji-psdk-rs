@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `ReturnCode::description` and `ReturnCode::suggestion` in `dji-psdk`: DJI's text for a PSDK
+  error code. `Display` of `ReturnCode` shows the description.
+- `DJI_ERROR_OBJECTS` in `dji-psdk-sys`: DJI's table of error messages from `dji_error.h`,
+  generated with the bindings. The `bindgen` feature now also needs a C compiler.
+
+### Changed
+
+- The docs of `AppInfo::baud_rate` no longer say it is the rate of the serial link. PSDK
+  chooses that rate.
+
 ## [0.1.1] - 2026-12-16
 
 ### Added

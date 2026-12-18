@@ -14,9 +14,10 @@
 //!
 //! `PSDK_LIB_DIR` overrides the directory with `libpayloadsdk.a`.
 //!
-//! The bindings come from `bindings/<version>/<pointer width>.rs`. With the
-//! `bindgen` feature, they are generated into `OUT_DIR` instead, which needs
-//! libclang and `PSDK_ROOT`.
+//! The bindings come from `bindings/<version>/<pointer width>.rs`, and DJI's
+//! table of error messages from `bindings/<version>/errors.rs`. With the
+//! `bindgen` feature, both are generated into `OUT_DIR` instead, which needs
+//! libclang, a host C compiler and `PSDK_ROOT`.
 
 use std::env;
 use std::fs;
@@ -24,6 +25,8 @@ use std::path::{Path, PathBuf};
 
 use semver::Version;
 
+#[cfg(feature = "bindgen")]
+mod error_objects;
 #[cfg(feature = "bindgen")]
 mod zerocopy_derives;
 
@@ -41,7 +44,7 @@ fn main() {
     if env::var_os("DOCS_RS").is_some() {
         let version = versions[0].version.clone();
         emit_version(&version);
-        emit_bindings(&committed_bindings(&manifest_dir, &version, &versions));
+        emit_committed_bindings(&manifest_dir, &version, &versions);
         return;
     }
 
@@ -88,14 +91,14 @@ fn main() {
         let root = psdk_root.as_ref().unwrap_or_else(|| {
             panic!("the `bindgen` feature needs the SDK headers: set PSDK_ROOT")
         });
-        emit_bindings(&generate_bindings(
-            &manifest_dir,
-            &root.join("include"),
-            &out_dir,
-        ));
+        let include_dir = root.join("include");
+        let bindings = generate_bindings(&manifest_dir, &include_dir, &out_dir);
+        let errors = out_dir.join("errors.rs");
+        error_objects::generate(&manifest_dir, &include_dir, &errors);
+        emit_bindings(&bindings, &errors);
     }
     #[cfg(not(feature = "bindgen"))]
-    emit_bindings(&committed_bindings(&manifest_dir, &version, &versions));
+    emit_committed_bindings(&manifest_dir, &version, &versions);
 }
 
 /// A PSDK version that the crate supports, from `sdk-versions.txt`.
@@ -169,17 +172,20 @@ fn emit_version(version: &Version) {
     println!("cargo::rustc-env=DJI_PSDK_VERSION={version}");
 }
 
-/// Passes the path of the bindings to this crate's code.
-fn emit_bindings(path: &Path) {
-    println!("cargo::rustc-env=DJI_PSDK_BINDINGS={}", path.display());
+/// Passes the paths of the bindings and the error table to this crate's
+/// code.
+fn emit_bindings(bindings: &Path, errors: &Path) {
+    println!("cargo::rustc-env=DJI_PSDK_BINDINGS={}", bindings.display());
+    println!("cargo::rustc-env=DJI_PSDK_ERRORS={}", errors.display());
 }
 
-/// Returns the path of the committed bindings for `version` and the
-/// target's pointer width.
+/// Passes the committed bindings and error table for `version` and the
+/// target's pointer width to this crate's code.
 #[cfg_attr(feature = "bindgen", allow(dead_code))]
-fn committed_bindings(manifest_dir: &Path, version: &Version, versions: &[SdkVersion]) -> PathBuf {
+fn emit_committed_bindings(manifest_dir: &Path, version: &Version, versions: &[SdkVersion]) {
     let width = env::var("CARGO_CFG_TARGET_POINTER_WIDTH").unwrap();
-    let path = manifest_dir.join(format!("bindings/{version}/{width}.rs"));
+    let dir = manifest_dir.join(format!("bindings/{version}"));
+    let path = dir.join(format!("{width}.rs"));
     if !path.is_file() {
         let supported: Vec<_> = versions.iter().map(|v| v.version.to_string()).collect();
         panic!(
@@ -188,7 +194,7 @@ fn committed_bindings(manifest_dir: &Path, version: &Version, versions: &[SdkVer
             supported.join(", ")
         );
     }
-    path
+    emit_bindings(&path, &dir.join("errors.rs"));
 }
 
 /// Generates the bindings from the headers in `include_dir` and returns
