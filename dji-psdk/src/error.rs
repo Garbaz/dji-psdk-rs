@@ -103,6 +103,34 @@ impl ReturnCode {
     pub fn is(self, code: sys::DjiErrorCode) -> bool {
         self.code() == u64::from(code)
     }
+
+    /// Returns DJI's description of the code, if PSDK has one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use dji_psdk::{check, sys};
+    ///
+    /// let err = check(sys::DjiErrorCode_DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT as _).unwrap_err();
+    /// assert_eq!(err.return_code().unwrap().description(), Some("Execution timeout."));
+    /// assert_eq!(err.to_string(), "PSDK error 0xe1: Execution timeout.");
+    /// ```
+    pub fn description(self) -> Option<&'static str> {
+        self.error_object().map(|o| o.description)
+    }
+
+    /// Returns DJI's suggestion on what to do about the error, if PSDK has
+    /// one. It is DJI's text as is, which can span several lines.
+    pub fn suggestion(self) -> Option<&'static str> {
+        self.error_object()?.suggestion
+    }
+
+    /// Returns PSDK's entry for the code in [`sys::DJI_ERROR_OBJECTS`].
+    fn error_object(self) -> Option<&'static sys::ErrorObject> {
+        sys::DJI_ERROR_OBJECTS
+            .iter()
+            .find(|o| o.code == self.code())
+    }
 }
 
 impl fmt::Debug for ReturnCode {
@@ -117,15 +145,21 @@ impl fmt::Debug for ReturnCode {
 
 impl core::error::Error for ReturnCode {}
 
+/// Shows the code and DJI's [description](ReturnCode::description), or the
+/// code's parts if PSDK has no description.
 impl fmt::Display for ReturnCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "PSDK error {:#x} (module {}, raw code {:#x})",
-            self.code(),
-            self.module(),
-            self.raw_code()
-        )
+        match self.description() {
+            // DJI's text last, as it ends with its own punctuation.
+            Some(description) => write!(f, "PSDK error {:#x}: {description}", self.code()),
+            None => write!(
+                f,
+                "PSDK error {:#x} (module {}, raw code {:#x})",
+                self.code(),
+                self.module(),
+                self.raw_code()
+            ),
+        }
     }
 }
 
@@ -145,6 +179,18 @@ mod tests {
         assert_eq!(
             rc.raw_code(),
             sys::E_DjiErrorGimbalModuleRawCode_DJI_ERROR_GIMBAL_MODULE_RAW_CODE_NON_CONTROL_AUTHORITY
+        );
+    }
+
+    /// A code that is not in PSDK's table has no description, and `Display`
+    /// shows its parts.
+    #[test]
+    fn display_without_description_shows_the_parts() {
+        let unknown = check(0xffff).unwrap_err();
+        assert_eq!(unknown.return_code().unwrap().description(), None);
+        assert_eq!(
+            unknown.to_string(),
+            "PSDK error 0xffff (module 0, raw code 0xffff)"
         );
     }
 }

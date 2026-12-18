@@ -29,6 +29,25 @@ include!(env!("DJI_PSDK_BINDINGS"));
 /// The PSDK version this crate was built against, as `major.minor.patch`.
 pub const PSDK_VERSION: &str = env!("DJI_PSDK_VERSION");
 
+/// DJI's text for a return code: an entry of the `DJI_ERROR_OBJECTS` macro
+/// in `dji_error.h`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// DJI's comment on the macro names a fourth part, an error reason, that no
+// version has yet. Adding it would add a field.
+#[non_exhaustive]
+pub struct ErrorObject {
+    /// The return code, one of the `DjiErrorCode_*` constants.
+    pub code: T_DjiReturnCode,
+    /// What the code means.
+    pub description: &'static str,
+    /// What to do about it, if DJI suggests something.
+    pub suggestion: Option<&'static str>,
+}
+
+// The `DJI_ERROR_OBJECTS` table, generated from `dji_error.h`
+// (error_objects.rs).
+include!(env!("DJI_PSDK_ERRORS"));
+
 #[cfg(test)]
 mod tests {
     use super::*;
