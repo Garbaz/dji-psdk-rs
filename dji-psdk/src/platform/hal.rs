@@ -35,8 +35,8 @@ pub struct UsbId {
 /// [`TimedOut`](io::ErrorKind::TimedOut) and
 /// [`Interrupted`](io::ErrorKind::Interrupted) all reach it as 0 bytes. A
 /// write that is [`Interrupted`](io::ErrorKind::Interrupted) is retried. A
-/// write that transfers nothing, with `Ok(0)` or any other error, reaches
-/// PSDK as an error and is logged.
+/// write that returns `Ok(0)`, or fails with any other error, reaches PSDK
+/// as an error and is logged.
 ///
 /// PSDK polls the UART, so a UART read should return promptly when there is
 /// no data. USB bulk reads may block until data arrives.
@@ -305,7 +305,7 @@ unsafe fn out_buf<'a>(buf: *mut u8, len: u32) -> Result<&'a mut [u8], Code> {
 /// 0 bytes.
 fn read_count(what: &str, r: io::Result<usize>) -> Result<u32, Code> {
     match r {
-        Ok(n) => Ok(count(n)),
+        Ok(n) => Ok(psdk_len(n)),
         Err(e)
             if matches!(
                 e.kind(),
@@ -320,26 +320,28 @@ fn read_count(what: &str, r: io::Result<usize>) -> Result<u32, Code> {
 
 /// Writes `buf` to `channel` once and returns the byte count for PSDK.
 ///
-/// A write that transfers nothing is an error, as in DJI's sample HALs,
-/// where `write` returning -1 (`EAGAIN` included) is reported as one.
-/// Reported as 0 bytes with success, the data would be lost without a
-/// trace (issue #2). `Ok(0)` counts as nothing, as for
-/// [`Write::write_all`](io::Write::write_all). Interrupted writes are
-/// retried, as `write_all` does.
+/// A failed write is an error, as in DJI's sample UART HAL, where `write`
+/// returning -1 (`EAGAIN` included) is reported as one. Reported as 0 bytes
+/// with success, the data would be lost without a trace (issue #2). `Ok(0)`
+/// is an error too, our choice: the sample reports it as 0 bytes, but
+/// [`Write::write_all`](io::Write::write_all) treats it as nothing written
+/// (`WriteZero`). Interrupted writes are retried, as `write_all` does.
 fn write_once<C: Channel>(what: &str, channel: &C, buf: &[u8]) -> Result<u32, Code> {
     loop {
         match channel.write(buf) {
             Ok(0) if !buf.is_empty() => {
                 return Err(io_code(what, &io::ErrorKind::WriteZero.into()));
             }
-            Ok(n) => return Ok(count(n)),
+            Ok(n) => return Ok(psdk_len(n)),
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
             Err(e) => return Err(io_code(what, &e)),
         }
     }
 }
 
-fn count(n: usize) -> u32 {
+/// Returns the byte count `n` as PSDK's `u32` length, saturating at
+/// `u32::MAX`.
+fn psdk_len(n: usize) -> u32 {
     n.try_into().unwrap_or(u32::MAX)
 }
 
@@ -916,6 +918,7 @@ mod tests {
     //! Channel I/O through local handles. The statics are not touched, so
     //! the tests do not interfere with an installed platform.
 
+    use std::collections::VecDeque;
     use std::io::{Read, Write};
     use std::sync::Mutex;
 
@@ -976,7 +979,7 @@ mod tests {
     }
 
     /// A channel whose writes return the given results in turn.
-    struct Scripted(Mutex<Vec<io::Result<usize>>>);
+    struct Scripted(Mutex<VecDeque<io::Result<usize>>>);
 
     impl Read for &Scripted {
         fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
@@ -986,7 +989,7 @@ mod tests {
 
     impl Write for &Scripted {
         fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().remove(0)
+            self.0.lock().unwrap().pop_front().unwrap()
         }
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
@@ -1000,7 +1003,7 @@ mod tests {
     fn write_that_transfers_nothing_is_an_error() {
         let write = |results: Vec<io::Result<usize>>| {
             let handles = Handles::new();
-            let h = handles.open(Scripted(Mutex::new(results)));
+            let h = handles.open(Scripted(Mutex::new(results.into())));
             let mut n = 0;
             // SAFETY: the buffer and the out pointer are valid for the call.
             let r = unsafe { channel_write(&handles, "write", h, b"abc".as_ptr(), 3, &mut n) };
@@ -1013,6 +1016,8 @@ mod tests {
             write(vec![Err(io::ErrorKind::Interrupted.into()), Ok(3)]),
             Ok(3)
         );
+        // Passed on, not completed by writing again as `write_all` does,
+        // which could block.
         assert_eq!(write(vec![Ok(2)]), Ok(2));
     }
 }

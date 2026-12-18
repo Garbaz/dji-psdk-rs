@@ -24,8 +24,9 @@ All notable changes to this project are documented here. The format is based on
 
 - A UART or USB bulk write that transferred nothing was reported to PSDK as success with 0
   bytes, and the data was lost without a trace. It is now an error to PSDK and is logged, as
-  in DJI's sample HALs. Interrupted writes are retried. `LinuxUart` refuses writes while 256
-  or more bytes are queued for output, so this can happen with the built-in UART (#2).
+  in DJI's sample UART HAL. A write that returns `Ok(0)` is an error too. Interrupted writes
+  are retried. `LinuxUart` refuses writes while 256 or more bytes are queued for output, so
+  this can happen with the built-in UART (#2).
 
 ## [0.1.1] - 2026-12-16
 
