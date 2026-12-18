@@ -30,10 +30,13 @@ pub struct UsbId {
 /// trait is implemented for every type `T` for which `&T` implements
 /// [`io::Read`] and [`io::Write`].
 ///
-/// PSDK only learns how many bytes were transferred. `Ok(0)`,
+/// PSDK only learns how many bytes were transferred. For a read, `Ok(0)`,
 /// [`WouldBlock`](io::ErrorKind::WouldBlock),
 /// [`TimedOut`](io::ErrorKind::TimedOut) and
-/// [`Interrupted`](io::ErrorKind::Interrupted) all reach it as 0 bytes.
+/// [`Interrupted`](io::ErrorKind::Interrupted) all reach it as 0 bytes. A
+/// write that is [`Interrupted`](io::ErrorKind::Interrupted) is retried. A
+/// write that transfers nothing, with `Ok(0)` or any other error, reaches
+/// PSDK as an error and is logged.
 ///
 /// PSDK polls the UART, so a UART read should return promptly when there is
 /// no data. USB bulk reads may block until data arrives.
@@ -298,22 +301,46 @@ unsafe fn out_buf<'a>(buf: *mut u8, len: u32) -> Result<&'a mut [u8], Code> {
     Ok(unsafe { core::slice::from_raw_parts_mut(buf, len as usize) })
 }
 
-/// Returns the byte count of a read or write for PSDK, with "no data yet"
-/// errors as 0 bytes.
-fn transferred(what: &str, r: io::Result<usize>) -> Result<u32, Code> {
+/// Returns the byte count of a read for PSDK, with "no data yet" errors as
+/// 0 bytes.
+fn read_count(what: &str, r: io::Result<usize>) -> Result<u32, Code> {
     match r {
-        Ok(n) => Ok(n.try_into().unwrap_or(u32::MAX)),
+        Ok(n) => Ok(count(n)),
         Err(e)
             if matches!(
                 e.kind(),
-                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted
             ) =>
         {
             Ok(0)
         }
-        Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(0),
         Err(e) => Err(io_code(what, &e)),
     }
+}
+
+/// Writes `buf` to `channel` once and returns the byte count for PSDK.
+///
+/// A write that transfers nothing is an error, as in DJI's sample HALs,
+/// where `write` returning -1 (`EAGAIN` included) is reported as one.
+/// Reported as 0 bytes with success, the data would be lost without a
+/// trace (issue #2). `Ok(0)` counts as nothing, as for
+/// [`Write::write_all`](io::Write::write_all). Interrupted writes are
+/// retried, as `write_all` does.
+fn write_once<C: Channel>(what: &str, channel: &C, buf: &[u8]) -> Result<u32, Code> {
+    loop {
+        match channel.write(buf) {
+            Ok(0) if !buf.is_empty() => {
+                return Err(io_code(what, &io::ErrorKind::WriteZero.into()));
+            }
+            Ok(n) => return Ok(count(n)),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(io_code(what, &e)),
+        }
+    }
+}
+
+fn count(n: usize) -> u32 {
+    n.try_into().unwrap_or(u32::MAX)
 }
 
 /// Reads from the channel behind handle `h` into `buf`, for PSDK's
@@ -334,7 +361,7 @@ unsafe fn channel_read<C: Channel>(
     let channel = handles.get(h)?;
     // SAFETY: by the caller.
     let (buf, real_len) = unsafe { (out_buf(buf, len)?, out(real_len)?) };
-    *real_len = transferred(what, channel.read(buf))?;
+    *real_len = read_count(what, channel.read(buf))?;
     Ok(())
 }
 
@@ -355,7 +382,7 @@ unsafe fn channel_write<C: Channel>(
     let channel = handles.get(h)?;
     // SAFETY: by the caller.
     let (buf, real_len) = unsafe { (in_buf(buf, len)?, out(real_len)?) };
-    *real_len = transferred(what, channel.write(buf))?;
+    *real_len = write_once(what, &*channel, buf)?;
     Ok(())
 }
 
@@ -946,5 +973,46 @@ mod tests {
             );
             assert_eq!(&buf[..n as usize], b"abc");
         }
+    }
+
+    /// A channel whose writes return the given results in turn.
+    struct Scripted(Mutex<Vec<io::Result<usize>>>);
+
+    impl Read for &Scripted {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Ok(0)
+        }
+    }
+
+    impl Write for &Scripted {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().remove(0)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A write that transfers nothing is an error to PSDK, not 0 bytes with
+    /// success (issue #2). An interrupted write is retried, and a partial
+    /// write reports its count.
+    #[test]
+    fn write_that_transfers_nothing_is_an_error() {
+        let write = |results: Vec<io::Result<usize>>| {
+            let handles = Handles::new();
+            let h = handles.open(Scripted(Mutex::new(results)));
+            let mut n = 0;
+            // SAFETY: the buffer and the out pointer are valid for the call.
+            let r = unsafe { channel_write(&handles, "write", h, b"abc".as_ptr(), 3, &mut n) };
+            r.map(|()| n)
+        };
+        assert!(write(vec![Err(io::ErrorKind::WouldBlock.into())]).is_err());
+        assert!(write(vec![Err(io::ErrorKind::TimedOut.into())]).is_err());
+        assert!(write(vec![Ok(0)]).is_err());
+        assert_eq!(
+            write(vec![Err(io::ErrorKind::Interrupted.into()), Ok(3)]),
+            Ok(3)
+        );
+        assert_eq!(write(vec![Ok(2)]), Ok(2));
     }
 }

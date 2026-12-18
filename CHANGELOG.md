@@ -20,6 +20,13 @@ All notable changes to this project are documented here. The format is based on
 - The docs of `AppInfo::baud_rate` no longer say it is the rate of the serial link.
   `Uart::open` receives the rate to open the port at, which may differ.
 
+### Fixed
+
+- A UART or USB bulk write that transferred nothing was reported to PSDK as success with 0
+  bytes, and the data was lost without a trace. It is now an error to PSDK and is logged, as
+  in DJI's sample HALs. Interrupted writes are retried. `LinuxUart` refuses writes while 256
+  or more bytes are queued for output, so this can happen with the built-in UART (#2).
+
 ## [0.1.1] - 2026-12-16
 
 ### Added
