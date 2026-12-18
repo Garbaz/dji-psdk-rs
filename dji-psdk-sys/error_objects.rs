@@ -5,10 +5,11 @@
 //! The C preprocessor expands the macro (`error_objects.c`), as openssl-sys
 //! reads OpenSSL's macros with its `expando.c`. The codes in the expansion
 //! are names of `DjiErrorCode` enumerators, so the output names their
-//! bindings, and rustc checks that each exists. The strings are C literals:
-//! proc-macro2's lexer finds each one, as a C and a Rust string literal end
-//! at the same `"`, cexpr, bindgen's C literal parser, decodes them, and
-//! proc-macro2 writes them as Rust literals.
+//! bindings, and rustc checks that each exists.
+//!
+//! The strings are C literals. proc-macro2's lexer finds each one, as a C
+//! and a Rust string literal end at the same `"`. cexpr, bindgen's C literal
+//! parser, decodes them, and proc-macro2 writes them as Rust literals.
 //!
 //! Only the codes and the strings are used, so the preprocessor is the
 //! host's: the output does not depend on the target.
