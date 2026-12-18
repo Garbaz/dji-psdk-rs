@@ -32,6 +32,9 @@ pub const PSDK_VERSION: &str = env!("DJI_PSDK_VERSION");
 /// DJI's text for a return code: an entry of the `DJI_ERROR_OBJECTS` macro
 /// in `dji_error.h`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// DJI's comment on the macro names a fourth part, an error reason, that no
+// version has yet. Adding it would add a field.
+#[non_exhaustive]
 pub struct ErrorObject {
     /// The return code, one of the `DjiErrorCode_*` constants.
     pub code: T_DjiReturnCode,

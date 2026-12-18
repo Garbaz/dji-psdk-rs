@@ -113,6 +113,7 @@ impl ReturnCode {
     ///
     /// let err = check(sys::DjiErrorCode_DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT as _).unwrap_err();
     /// assert_eq!(err.return_code().unwrap().description(), Some("Execution timeout."));
+    /// assert_eq!(err.to_string(), "PSDK error 0xe1: Execution timeout.");
     /// ```
     pub fn description(self) -> Option<&'static str> {
         self.error_object().map(|o| o.description)
@@ -144,12 +145,13 @@ impl fmt::Debug for ReturnCode {
 
 impl core::error::Error for ReturnCode {}
 
-/// Shows DJI's [description](ReturnCode::description) and the code, or the
+/// Shows the code and DJI's [description](ReturnCode::description), or the
 /// code's parts if PSDK has no description.
 impl fmt::Display for ReturnCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.description() {
-            Some(description) => write!(f, "{description} (PSDK error {:#x})", self.code()),
+            // DJI's text last, as it ends with its own punctuation.
+            Some(description) => write!(f, "PSDK error {:#x}: {description}", self.code()),
             None => write!(
                 f,
                 "PSDK error {:#x} (module {}, raw code {:#x})",
@@ -180,17 +182,10 @@ mod tests {
         );
     }
 
-    /// `Display` shows DJI's description for a code in PSDK's table, and the
-    /// code's parts for one that is not.
+    /// A code that is not in PSDK's table has no description, and `Display`
+    /// shows its parts.
     #[test]
-    fn display_uses_djis_description() {
-        let known = sys::DjiErrorCode_DJI_ERROR_SYSTEM_MODULE_CODE_NOT_FOUND;
-        let err = check(known as _).unwrap_err();
-        assert_eq!(
-            err.to_string(),
-            "Parameters are not found. (PSDK error 0x100)"
-        );
-
+    fn display_without_description_shows_the_parts() {
         let unknown = check(0xffff).unwrap_err();
         assert_eq!(unknown.return_code().unwrap().description(), None);
         assert_eq!(

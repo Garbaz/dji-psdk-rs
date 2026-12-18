@@ -31,9 +31,8 @@ pub struct AppInfo {
     /// The baud rate PSDK is given in [`sys::T_DjiUserInfo`], at most 7
     /// digits.
     ///
-    /// PSDK chooses the rate it opens the serial port at, and passes it to
-    /// [`Uart::open`](crate::platform::Uart::open). It may differ from this
-    /// value.
+    /// [`Uart::open`](crate::platform::Uart::open) receives the rate to open
+    /// the serial port at, which may differ from this value.
     pub baud_rate: u32,
 }
 

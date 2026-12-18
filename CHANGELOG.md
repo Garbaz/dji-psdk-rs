@@ -9,14 +9,16 @@ All notable changes to this project are documented here. The format is based on
 ### Added
 
 - `ReturnCode::description` and `ReturnCode::suggestion` in `dji-psdk`: DJI's text for a PSDK
-  error code. `Display` of `ReturnCode` shows the description.
+  error code.
 - `DJI_ERROR_OBJECTS` in `dji-psdk-sys`: DJI's table of error messages from `dji_error.h`,
   generated with the bindings. The `bindgen` feature now also needs a C compiler.
 
 ### Changed
 
-- The docs of `AppInfo::baud_rate` no longer say it is the rate of the serial link. PSDK
-  chooses that rate.
+- `Display` of `ReturnCode` shows DJI's description after the code, as in
+  `PSDK error 0x100: Parameters are not found.`. Codes without one are shown as before.
+- The docs of `AppInfo::baud_rate` no longer say it is the rate of the serial link.
+  `Uart::open` receives the rate to open the port at, which may differ.
 
 ## [0.1.1] - 2026-12-16
 

@@ -7,7 +7,8 @@
 //! are names of `DjiErrorCode` enumerators, so the output names their
 //! bindings, and rustc checks that each exists. The strings are C literals:
 //! proc-macro2's lexer finds each one, as a C and a Rust string literal end
-//! at the same `"`, and cexpr, bindgen's C literal parser, decodes them.
+//! at the same `"`, cexpr, bindgen's C literal parser, decodes them, and
+//! proc-macro2 writes them as Rust literals.
 //!
 //! Only the codes and the strings are used, so the preprocessor is the
 //! host's: the output does not depend on the target.
@@ -15,7 +16,7 @@
 use std::fs;
 use std::path::Path;
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Literal, TokenStream, TokenTree};
 
 const MARKER: &str = "RUST_DJI_ERROR_OBJECTS";
 
@@ -77,18 +78,18 @@ fn item(initializer: TokenStream) -> String {
     };
     let suggestion = match suggestion.as_slice() {
         [TokenTree::Ident(null)] if null == "NULL" => "None".to_owned(),
-        literals => format!("Some({:?})", string(literals)),
+        literals => format!("Some({})", string(literals)),
     };
     format!(
         "ErrorObject {{ code: DjiErrorCode_{code} as T_DjiReturnCode, \
-         description: {:?}, suggestion: {suggestion} }},",
+         description: {}, suggestion: {suggestion} }},",
         string(description)
     )
 }
 
 /// Decodes adjacent C string literals into one string, as C concatenates
-/// them.
-fn string(literals: &[TokenTree]) -> String {
+/// them, and returns it as a Rust string literal.
+fn string(literals: &[TokenTree]) -> Literal {
     let mut bytes = Vec::new();
     for t in literals {
         let TokenTree::Literal(l) = t else {
@@ -99,5 +100,5 @@ fn string(literals: &[TokenTree]) -> String {
             _ => panic!("expected a C string literal, found {l}"),
         }
     }
-    String::from_utf8(bytes).expect("DJI's error strings should be UTF-8")
+    Literal::string(&String::from_utf8(bytes).expect("DJI's error strings should be UTF-8"))
 }
