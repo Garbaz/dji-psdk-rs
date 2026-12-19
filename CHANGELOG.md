@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-19
+
 ### Added
 
 - `ReturnCode::description` and `ReturnCode::suggestion` in `dji-psdk`: DJI's text for a PSDK
@@ -25,8 +27,10 @@ All notable changes to this project are documented here. The format is based on
 - A UART or USB bulk write that transferred nothing was reported to PSDK as success with 0
   bytes, and the data was lost without a trace. It is now an error to PSDK and is logged, as
   in DJI's sample UART HAL. A write that returns `Ok(0)` is an error too. Interrupted writes
-  are retried. `LinuxUart` refuses writes while 256 or more bytes are queued for output, so
-  this can happen with the built-in UART (#2).
+  are retried.
+- `LinuxUart` still refuses writes while 256 or more bytes are queued for output (#2). These
+  writes now reach PSDK as errors and are logged as warnings, which can be many per second
+  during a burst of commands. The fix for `LinuxUart` itself is planned.
 
 ## [0.1.1] - 2026-12-16
 
@@ -49,6 +53,7 @@ All notable changes to this project are documented here. The format is based on
 
 Initial release of `dji-psdk-sys`, `dji-psdk` and `dji-psdk-telemetry`.
 
-[Unreleased]: https://github.com/Garbaz/dji-psdk-rs/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Garbaz/dji-psdk-rs/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/Garbaz/dji-psdk-rs/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Garbaz/dji-psdk-rs/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Garbaz/dji-psdk-rs/releases/tag/v0.1.0
